@@ -10,7 +10,7 @@ const openComments = new Set();
 const EMOJIS = ['🎄', '❤️', '🔥', '👏', '⭐', '😂'];
 const me = () => S.users.find(u => u.id === S.me);
 const user = id => S.users.find(u => u.id === id) || { name: '?' };
-const players = () => S.users.filter(u => u.role === 'user');
+const players = () => S.users.filter(u => u.role !== 'creator');
 const rew = id => S.rewards.find(r => r.id === id) || S.rewards[0];
 const badge = id => { const r = rew(id); return `<span class="pill">${r.icon} ${au(r.pts)}</span>` };
 const today = () => S.today;
@@ -112,11 +112,11 @@ function render() {
   <button class="main" data-a="login">${tx('Enter')} 🎁</button>
   <p class="muted">${tx('You stay logged in until you log out.')}</p></div>`; return
   }
-  const tabs = u.role === 'user' ? ['Today', 'Wall', 'My tasks', 'Gifts', 'Suggest', 'Ranking'] : u.role === 'admin' ? ['Approve', 'Wall', 'Tasks', 'Rewards', 'Gifts', 'Ranking'] : ['Approve', 'Wall', 'Tasks', 'People', 'Rewards', 'Gifts', 'Ranking'];
+  const tabs = u.role === 'user' ? ['Today', 'Wall', 'My tasks', 'Gifts', 'Suggest', 'Ranking'] : u.role === 'admin' ? ['Today', 'Approve', 'Wall', 'Tasks', 'Rewards', 'Gifts', 'Ranking'] : ['Approve', 'Wall', 'Tasks', 'People', 'Rewards', 'Gifts', 'Ranking'];
   if (!tabs.includes(tab) && tab !== 'Profile') tab = tabs[0];
   const n = { Approve: S.tasks.filter(k => !k.ok).length + S.runs.filter(r => r.status === 'submitted').length, Gifts: u.role === 'user' ? S.gifts.filter(g => (g.courier === u.id && g.status === 'courier') || (g.to === u.id && g.status === 'delivered')).length : 0 };
   const tabLabel = k => k === 'Wall' ? tx('FYP') : tx(k);
-  A.innerHTML = top + `<div class="hero"><div class="avatar">${{ user: '🧒', admin: '🧑‍🏫', creator: '🎅' }[u.role]}</div><div class="who"><h3>${tx(u.name)}</h3><div class="hero-meta"><span class="role-chip">${tx(u.role)}</span><button class="ghost small hero-btn" data-a="tab" data-v="Profile">⚙️ ${tx('Profile')}</button></div></div>${u.role === 'user' ? `<div class="wallet"><bdi>${au(u.bal)}</bdi><small>${tx('Aurels')} · AUR</small></div>` : ''}</div>
+  A.innerHTML = top + `<div class="hero"><div class="avatar">${{ user: '🧒', admin: '🧑‍🏫', creator: '🎅' }[u.role]}</div><div class="who"><h3>${tx(u.name)}</h3><div class="hero-meta"><span class="role-chip">${tx(u.role)}</span><button class="ghost small hero-btn" data-a="tab" data-v="Profile">⚙️ ${tx('Profile')}</button></div></div>${u.role !== 'creator' ? `<div class="wallet"><bdi>${au(u.bal)}</bdi><small>${tx('Aurels')} · AUR</small></div>` : ''}</div>
  <div class="grid">${view(u)}</div>
  <nav>${tabs.map(k => `<button class="${k === tab ? 'on' : ''}" data-a="tab" data-v="${k}"><span>${ICON[k]}</span>${tabLabel(k)}${n[k] ? `<em>${n[k]}</em>` : ''}</button>`).join('')}</nav>`;
   fill();
@@ -194,7 +194,7 @@ function view(u) {
       sec('Proof to check') + (s.map(r => card(`<div class="row"><b>${tx(user(r.uid).name)}: ${tx(r.title)}</b>${badge(r.rid)}</div><p>${esc(r.note)}</p>${r.img ? `<img class="proof" alt="${tx('Proof photo')}" src="${esc(r.img)}">` : ''}${media(r.media)}<br><button class="alt" data-a="okRun" data-v="${r.id}">${tx('Approve and share on wall')}</button><button class="gold" data-a="okPrivate" data-v="${r.id}">${tx('Approve, keep proof private')}</button><button class="ghost" data-a="noRun" data-v="${r.id}">${tx('Send back')}</button>`)).join('') || empty('Nothing waiting.'));
   }
   if (tab === 'Tasks') return card(`${H('New task')}${taskForm(true)}<div style="margin-top:10px"><div class="muted">${tx('Ornaments guide')}</div>${rewardGuide()}</div>`, 'gold-top') + S.tasks.filter(k => k.ok).map(k => card(`<div class="row"><b>${tx(k.title)}</b>${badge(k.reward)}</div><div class="muted">${tx(k.desc)} · ${k.hours}${tx('h')}${k.forUser ? ` · 🎯 ${tx(user(k.forUser).name)}` : ''}</div><button class="ghost small" data-a="noTask" data-v="${k.id}">${tx('Remove')}</button>`)).join('');
-  if (tab === 'People') return card(`${H('Add account')}<p class="muted">${tx('Username: 3-20 English letters, digits, _ or . · Password: 6+ characters')}</p><input id="pn" placeholder="${tx('Name')}"><input id="pu" placeholder="${tx('Username')}" dir="ltr" autocapitalize="none" autocomplete="off"><input id="pp" type="password" placeholder="${tx('Password')}" dir="ltr" autocomplete="new-password"><select id="pr"><option value="user">${tx('Scout')}</option><option value="admin">${tx('Admin (leader)')}</option></select><button data-a="addUser">${tx('Create')}</button>`) + card(S.users.map(p => `<div class="row line"><span><b>${tx(p.name)}</b> <bdi>@${esc(p.u)}</bdi> · ${tx(p.role)}</span>${p.role === 'user' ? au(p.bal) : ''}</div>`).join(''));
+  if (tab === 'People') return card(`${H('Add account')}<p class="muted">${tx('Username: 3-20 English letters, digits, _ or . · Password: 6+ characters')}</p><input id="pn" placeholder="${tx('Name')}"><input id="pu" placeholder="${tx('Username')}" dir="ltr" autocapitalize="none" autocomplete="off"><input id="pp" type="password" placeholder="${tx('Password')}" dir="ltr" autocomplete="new-password"><select id="pr"><option value="user">${tx('Scout')}</option><option value="admin">${tx('Admin (leader)')}</option></select><button data-a="addUser">${tx('Create')}</button>`) + card(S.users.map(p => `<div class="row line"><span><b>${tx(p.name)}</b> <bdi>@${esc(p.u)}</bdi> · ${tx(p.role)}</span>${p.role !== 'creator' ? au(p.bal) : ''}</div>`).join(''));
   if (tab === 'Profile') {
     return card(`${H('Profile')}<label>${tx('Username')}<input value="${esc(u.u || '')}" dir="ltr" disabled></label><p class="muted" style="margin-top:0">🔒 ${tx('Username cannot be changed')}</p><label>${tx('Display name')}<input id="myname" maxlength="40" value="${esc(u.name)}"></label><button class="alt" data-a="saveName">${tx('Save name')}</button>`, 'gold-top')
       + card(`${H('Change password')}<label>${tx('New password')}<input id="np1" type="password" dir="ltr" autocomplete="new-password" placeholder="${tx('New password')}"></label><label>${tx('Confirm password')}<input id="np2" type="password" dir="ltr" autocomplete="new-password" placeholder="${tx('Confirm password')}"></label><button data-a="savePass">${tx('Change password')}</button>`);

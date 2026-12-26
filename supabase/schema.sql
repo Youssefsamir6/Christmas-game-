@@ -50,7 +50,7 @@ end $$;
 
 -- Used by the daily GitHub Action only.
 create function assign_daily() returns setof uuid language sql security definer set search_path=public as $$
-  select id from profiles where role='user' and offer_task(id) $$;
+  select id from profiles where role in ('user','admin') and offer_task(id) $$;
 
 create function get_state() returns jsonb language plpgsql security definer set search_path=public as $$
 declare me profiles; staff boolean;
@@ -58,9 +58,9 @@ begin
   perform need('user','admin','creator');
   select * into me from profiles where id=auth.uid(); staff := me.role<>'user';
   update runs set status='expired' where status='active' and due<now();
-  if not staff then perform offer_task(me.id); end if;
+  if me.role in ('user','admin') then perform offer_task(me.id); end if;
   return jsonb_build_object('me',me.id,'today',cairo_today(),
-   'users',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'u',case when me.role='creator' or id=me.id then username end,'name',name,'role',role,'bal',case when staff or id=me.id or role='user' then bal end)),'[]') from profiles),
+   'users',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'u',case when me.role='creator' or id=me.id then username end,'name',name,'role',role,'bal',case when staff or id=me.id or role in ('user','admin') then bal end)),'[]') from profiles),
    'rewards',(select jsonb_agg(jsonb_build_object('id',id,'icon',icon,'name',name,'pts',pts) order by sort) from rewards),
    'tasks',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'title',title,'desc',descr,'reward',reward,'hours',hours,'ok',ok,'by',by_user,'forUser',for_user)),'[]')
             from tasks where not removed and (staff or by_user=me.id)),
@@ -93,13 +93,13 @@ end $$;
 
 create function answer_task(run uuid, yes boolean) returns void language plpgsql security definer set search_path=public as $$
 begin
-  perform need('user');
+  perform need('user','admin');
   update runs set status=case when yes then 'active' else 'declined' end, due=case when yes then now()+make_interval(hours=>hours) end
    where id=run and uid=auth.uid() and status='offered';
 end $$;
 create function submit_proof(run uuid, p_note text, p_media jsonb) returns void language plpgsql security definer set search_path=public as $$
 begin
-  perform need('user');
+  perform need('user','admin');
   if coalesce(trim(p_note),'')='' and p_media='[]' then raise exception 'Add a photo, a video or write what you did'; end if;
   update runs set status='submitted', note=left(p_note,1000), media=check_media(p_media) where id=run and uid=auth.uid() and status='active' and due>=now();
   if not found then raise exception 'Time ran out'; end if;
@@ -124,7 +124,7 @@ begin
   perform need('user','admin','creator'); staff := my_role()<>'user';
   if trim(p_title)='' or trim(p_descr)='' then raise exception 'Fill in the title and description'; end if;
   if p_to is not null then
-    if p_to=auth.uid() or not exists(select 1 from profiles where id=p_to and role='user') then raise exception 'Pick a valid scout'; end if;
+    if p_to=auth.uid() or not exists(select 1 from profiles where id=p_to and role in ('user','admin')) then raise exception 'Pick a valid scout'; end if;
   end if;
   t_reward := case when staff then p_reward else 'tree' end;
   t_hours := case when staff then greatest(1,least(720,coalesce(p_hours,24))) else 24 end;
@@ -134,7 +134,7 @@ begin
   if staff and p_all then
     insert into runs(uid,task_id,title,descr,rid,hours,day,source,from_uid)
       select id,tid,left(trim(p_title),60),left(trim(p_descr),500),t_reward,t_hours,cairo_today(),'direct',auth.uid()
-      from profiles where role='user';
+      from profiles where role in ('user','admin');
   elsif staff and p_to is not null then
     insert into runs(uid,task_id,title,descr,rid,hours,day,source,from_uid)
       values(p_to,tid,left(trim(p_title),60),left(trim(p_descr),500),t_reward,t_hours,cairo_today(),'direct',auth.uid());
