@@ -75,9 +75,22 @@ Object.assign(AR, {
   "Install app": "تثبيت التطبيق",
   "App installed!": "تم تثبيت التطبيق!",
   "On iPhone/iPad: tap Share, then 'Add to Home Screen'.": "على الآيفون/الآيباد: اضغط مشاركة (Share) وبعدين «إضافة إلى الشاشة الرئيسية».",
-  "Open the browser menu and choose 'Install app' or 'Add to Home Screen'.": "افتح قائمة المتصفح واختار «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية»."
+  "Open the browser menu and choose 'Install app' or 'Add to Home Screen'.": "افتح قائمة المتصفح واختار «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».",
+  "Profile": "حسابي",
+  "Display name": "الاسم المعروض",
+  "Username cannot be changed": "اسم المستخدم لا يمكن تغييره",
+  "Save name": "حفظ الاسم",
+  "Name updated!": "تم تحديث الاسم!",
+  "Enter a valid name": "اكتب اسم صحيح",
+  "Change password": "تغيير كلمة المرور",
+  "New password": "كلمة المرور الجديدة",
+  "Confirm password": "تأكيد كلمة المرور",
+  "Password must be at least 6 characters": "كلمة المرور لازم تكون 6 حروف على الأقل",
+  "Passwords do not match": "كلمتين المرور مش متطابقتين",
+  "Password updated!": "تم تغيير كلمة المرور!",
+  "Could not update password": "مقدرناش نغير كلمة المرور"
 });
-const ICON = { Wall: '🔥', Today: '📬', 'My tasks': '🎄', Gifts: '🎁', Suggest: '💡', Ranking: '🏆', Approve: '✅', Tasks: '📋', People: '👥', Rewards: '⭐' };
+const ICON = { Wall: '🔥', Today: '📬', 'My tasks': '🎄', Gifts: '🎁', Suggest: '💡', Ranking: '🏆', Approve: '✅', Tasks: '📋', People: '👥', Rewards: '⭐', Profile: '⚙️' };
 
 
 Object.assign(AR, { "Turn on notifications": "فعّل الإشعارات", "Notifications are on": "الإشعارات شغالة", "Notifications are not supported here. On iPhone, first add the app to the Home Screen.": "الإشعارات مش متاحة هنا. على الآيفون ضيف التطبيق للشاشة الرئيسية الأول.", "Notifications were not allowed": "الإشعارات مش مسموحة", "No connection. Try again.": "مفيش اتصال. حاول تاني.", "Not allowed": "مش مسموح", "Use a name, a username of 3-20 English letters or digits, and a password of 6+ characters": "اكتب الاسم، واسم مستخدم من 3 لـ 20 حرف أو رقم إنجليزي، وكلمة مرور 6 حروف على الأقل", "One moment...": "لحظة..." });
@@ -99,11 +112,11 @@ function render() {
   <button class="main" data-a="login">${tx('Enter')} 🎁</button>
   <p class="muted">${tx('You stay logged in until you log out.')}</p></div>`; return
   }
-  const tabs = u.role === 'user' ? ['Today', 'Wall', 'My tasks', 'Gifts', 'Suggest', 'Ranking'] : u.role === 'admin' ? ['Approve', 'Wall', 'Tasks', 'Ranking'] : ['Approve', 'Wall', 'Tasks', 'People', 'Rewards', 'Gifts', 'Ranking'];
-  if (!tabs.includes(tab)) tab = tabs[0];
+  const tabs = u.role === 'user' ? ['Today', 'Wall', 'My tasks', 'Gifts', 'Suggest', 'Ranking'] : u.role === 'admin' ? ['Approve', 'Wall', 'Tasks', 'Rewards', 'Gifts', 'Ranking'] : ['Approve', 'Wall', 'Tasks', 'People', 'Rewards', 'Gifts', 'Ranking'];
+  if (!tabs.includes(tab) && tab !== 'Profile') tab = tabs[0];
   const n = { Approve: S.tasks.filter(k => !k.ok).length + S.runs.filter(r => r.status === 'submitted').length, Gifts: u.role === 'user' ? S.gifts.filter(g => (g.courier === u.id && g.status === 'courier') || (g.to === u.id && g.status === 'delivered')).length : 0 };
   const tabLabel = k => k === 'Wall' ? tx('FYP') : tx(k);
-  A.innerHTML = top + `<div class="hero"><div class="avatar">${{ user: '🧒', admin: '🧑‍🏫', creator: '🎅' }[u.role]}</div><div class="who"><h3>${tx(u.name)}</h3><span class="role-chip">${tx(u.role)}</span></div>${u.role === 'user' ? `<div class="wallet"><bdi>${au(u.bal)}</bdi><small>${tx('Aurels')} · AUR</small></div>` : ''}</div>
+  A.innerHTML = top + `<div class="hero"><div class="avatar">${{ user: '🧒', admin: '🧑‍🏫', creator: '🎅' }[u.role]}</div><div class="who"><h3>${tx(u.name)}</h3><div class="hero-meta"><span class="role-chip">${tx(u.role)}</span><button class="ghost small hero-btn" data-a="tab" data-v="Profile">⚙️ ${tx('Profile')}</button></div></div>${u.role === 'user' ? `<div class="wallet"><bdi>${au(u.bal)}</bdi><small>${tx('Aurels')} · AUR</small></div>` : ''}</div>
  <div class="grid">${view(u)}</div>
  <nav>${tabs.map(k => `<button class="${k === tab ? 'on' : ''}" data-a="tab" data-v="${k}"><span>${ICON[k]}</span>${tabLabel(k)}${n[k] ? `<em>${n[k]}</em>` : ''}</button>`).join('')}</nav>`;
   fill();
@@ -182,6 +195,10 @@ function view(u) {
   }
   if (tab === 'Tasks') return card(`${H('New task')}${taskForm(true)}<div style="margin-top:10px"><div class="muted">${tx('Ornaments guide')}</div>${rewardGuide()}</div>`, 'gold-top') + S.tasks.filter(k => k.ok).map(k => card(`<div class="row"><b>${tx(k.title)}</b>${badge(k.reward)}</div><div class="muted">${tx(k.desc)} · ${k.hours}${tx('h')}${k.forUser ? ` · 🎯 ${tx(user(k.forUser).name)}` : ''}</div><button class="ghost small" data-a="noTask" data-v="${k.id}">${tx('Remove')}</button>`)).join('');
   if (tab === 'People') return card(`${H('Add account')}<p class="muted">${tx('Username: 3-20 English letters, digits, _ or . · Password: 6+ characters')}</p><input id="pn" placeholder="${tx('Name')}"><input id="pu" placeholder="${tx('Username')}" dir="ltr" autocapitalize="none" autocomplete="off"><input id="pp" type="password" placeholder="${tx('Password')}" dir="ltr" autocomplete="new-password"><select id="pr"><option value="user">${tx('Scout')}</option><option value="admin">${tx('Admin (leader)')}</option></select><button data-a="addUser">${tx('Create')}</button>`) + card(S.users.map(p => `<div class="row line"><span><b>${tx(p.name)}</b> <bdi>@${esc(p.u)}</bdi> · ${tx(p.role)}</span>${p.role === 'user' ? au(p.bal) : ''}</div>`).join(''));
+  if (tab === 'Profile') {
+    return card(`${H('Profile')}<label>${tx('Username')}<input value="${esc(u.u || '')}" dir="ltr" disabled></label><p class="muted" style="margin-top:0">🔒 ${tx('Username cannot be changed')}</p><label>${tx('Display name')}<input id="myname" maxlength="40" value="${esc(u.name)}"></label><button class="alt" data-a="saveName">${tx('Save name')}</button>`, 'gold-top')
+      + card(`${H('Change password')}<label>${tx('New password')}<input id="np1" type="password" dir="ltr" autocomplete="new-password" placeholder="${tx('New password')}"></label><label>${tx('Confirm password')}<input id="np2" type="password" dir="ltr" autocomplete="new-password" placeholder="${tx('Confirm password')}"></label><button data-a="savePass">${tx('Change password')}</button>`);
+  }
   if (tab === 'Rewards') return card(`${H('Ornament values')}${S.rewards.map(r => `<label>${r.icon} ${tx(r.name)} ✧<input type="number" min="1" id="v${r.id}" value="${r.pts}"></label>`).join('')}<button data-a="saveRew">${tx('Save')}</button><p class="muted">${tx('Tasks already offered use the new value when paid.')}</p>`);
   return card(`<h3>🏆 ${tx('Ranking')}</h3>${players().sort((a, b) => b.bal - a.bal).map((p, i) => `<div class="rank-row ${i < 3 ? 'top' + (i + 1) : ''}"><span class="rank-left"><span class="rank-pos">${['🥇', '🥈', '🥉'][i] || i + 1}</span><b>${tx(p.name)}</b></span><b>${au(p.bal)}</b></div>`).join('')}`, 'wide gold-top');
 }
@@ -306,6 +323,22 @@ const act = {
     toast('Account created'); return true
   },
   async saveRew() { for (const r of S.rewards) { if (!await rpc('set_reward', { p_id: r.id, p_pts: Math.max(1, Math.floor(+$('v' + r.id).value) || r.pts) })) return } toast('Saved'); return true },
+  async saveName() {
+    const name = ($('myname')?.value || '').trim();
+    if (!name) { toast('Enter a valid name'); return }
+    if (!await rpc('update_name', { p_name: name })) return;
+    toast('Name updated!'); return true
+  },
+  async savePass() {
+    const p1 = $('np1')?.value || '', p2 = $('np2')?.value || '';
+    if (p1.length < 6) { toast('Password must be at least 6 characters'); return }
+    if (p1 !== p2) { toast('Passwords do not match'); return }
+    toast('One moment...');
+    const { error } = await sb.auth.updateUser({ password: p1 });
+    if (error) { console.error('updateUser:', error); toast(error.message || 'Could not update password'); return }
+    $('np1').value = ''; $('np2').value = '';
+    toast('Password updated!');
+  },
   async notify() {
     if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) { toast('Notifications are not supported here. On iPhone, first add the app to the Home Screen.'); return }
     if (await Notification.requestPermission() !== 'granted') { toast('Notifications were not allowed'); return }

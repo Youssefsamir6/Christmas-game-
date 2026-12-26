@@ -1,6 +1,6 @@
 -- Aurel Quest database. Paste into Supabase > SQL Editor and run once.
 create table profiles(id uuid primary key references auth.users on delete cascade, username text unique not null, name text not null,
-  role text not null check (role in ('creator','admin','user')), bal int not null default 50 check (bal>=0), santa uuid references profiles on delete set null);
+  role text not null check (role in ('creator','admin','user')), bal int not null default 0 check (bal>=0), santa uuid references profiles on delete set null);
 create table rewards(id text primary key, icon text not null, name text not null, pts int not null check (pts>0), sort int not null);
 create table tasks(id uuid primary key default gen_random_uuid(), title text not null, descr text not null, reward text not null references rewards,
   hours int not null default 24 check (hours between 1 and 720), ok boolean not null default false, removed boolean not null default false,
@@ -70,12 +70,12 @@ begin
              'note',case when uid=me.id or share or (staff and status='submitted') then note end,
              'media',case when uid=me.id or share or (staff and status='submitted') then media else '[]' end) order by day),'[]')
            from runs where uid=me.id or status='done' or (staff and status='submitted')),
-   'santa',(select coalesce(jsonb_object_agg(id,santa),'{}') from profiles where santa is not null and (id=me.id or me.role='creator')),
+   'santa',(select coalesce(jsonb_object_agg(id,santa),'{}') from profiles where santa is not null and (id=me.id or staff)),
    'gifts',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'to',to_id,'courier',courier,'what',what,'status',status,
-             'from',case when me.role='creator' or from_id=me.id then from_id end,
-             'amt',case when me.role='creator' or from_id=me.id or (to_id=me.id and status<>'courier') then amt else 0 end,
-             'media',case when me.role='creator' or from_id=me.id or (to_id=me.id and status<>'courier') then media else '[]' end) order by created),'[]')
-           from gifts where me.role='creator' or from_id=me.id or courier=me.id or (to_id=me.id and status<>'courier')),
+             'from',case when staff or from_id=me.id then from_id end,
+             'amt',case when staff or from_id=me.id or (to_id=me.id and status<>'courier') then amt else 0 end,
+             'media',case when staff or from_id=me.id or (to_id=me.id and status<>'courier') then media else '[]' end) order by created),'[]')
+           from gifts where staff or from_id=me.id or courier=me.id or (to_id=me.id and status<>'courier')),
    'reactions',(select coalesce(jsonb_agg(jsonb_build_object('run',run_id,'uid',uid,'emoji',emoji)),'[]')
            from reactions x where exists(select 1 from runs r where r.id=x.run_id and r.status='done')),
    'comments',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'run',run_id,'uid',uid,'body',body,'at',(extract(epoch from created)*1000)::bigint) order by created),'[]')
@@ -184,7 +184,7 @@ end $$;
 create function draw_santa() returns void language plpgsql security definer set search_path=public as $$
 declare ids uuid[]; n int;
 begin
-  perform need('creator');
+  perform need('admin','creator');
   select array_agg(id order by random()) into ids from profiles where role='user';
   n := coalesce(array_length(ids,1),0);
   if n<2 then raise exception 'You need at least 2 scouts'; end if;
@@ -225,18 +225,26 @@ begin
   delete from comments where id=p_id and (uid=auth.uid() or my_role() in ('admin','creator'));
 end $$;
 
+create function update_name(p_name text) returns void language plpgsql security definer set search_path=public as $$
+declare clean text := left(trim(coalesce(p_name,'')),40);
+begin
+  perform need('user','admin','creator');
+  if clean='' then raise exception 'Enter a valid name'; end if;
+  update profiles set name=clean where id=auth.uid();
+end $$;
+
 -- Lock down: signed-in users call the app functions; only the server key runs the daily job.
 revoke execute on all functions in schema public from public, anon, authenticated;
 grant execute on function get_state(), answer_task(uuid,boolean), submit_proof(uuid,text,jsonb), review_run(uuid,text), add_task(text,text,text,int,uuid,boolean),
   review_task(uuid,boolean,text,int), set_reward(text,int), send_gift(uuid,uuid,text,int,jsonb), move_gift(uuid), draw_santa(), save_push(jsonb), drop_push(text),
-  toggle_reaction(uuid,text), add_comment(uuid,text), delete_comment(uuid) to authenticated;
+  toggle_reaction(uuid,text), add_comment(uuid,text), delete_comment(uuid), update_name(text) to authenticated;
 grant execute on function assign_daily() to service_role;
 
 -- Private file storage.
 insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types) values('media','media',false,31457280,array['image/*','video/*']);
 create function can_see(path text) returns boolean language sql stable security definer set search_path=public as $$
-  select my_role()='creator'
-  or exists(select 1 from runs r, jsonb_array_elements(r.media) e where e->>'id'=path and (r.uid=auth.uid() or r.share or my_role()='admin'))
+  select my_role() in ('admin','creator')
+  or exists(select 1 from runs r, jsonb_array_elements(r.media) e where e->>'id'=path and (r.uid=auth.uid() or r.share))
   or exists(select 1 from gifts g, jsonb_array_elements(g.media) e where e->>'id'=path and (g.from_id=auth.uid() or (g.to_id=auth.uid() and g.status<>'courier'))) $$;
 grant execute on function can_see(text), my_role() to authenticated;
 create policy media_add on storage.objects for insert to authenticated with check (bucket_id='media' and my_role() is not null);

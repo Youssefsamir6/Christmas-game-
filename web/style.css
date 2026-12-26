@@ -78,6 +78,7 @@ main {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
   padding: 10px 4px 12px;
 }
@@ -90,8 +91,8 @@ main {
   align-items: center;
   gap: 6px;
 }
-.bar-actions { display: flex; align-items: center; gap: 6px; }
-.bar button { margin: 0; padding: 6px 14px; font-size: 13px; }
+.bar-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.bar button { margin: 0; padding: 6px 13px; font-size: 13px; white-space: nowrap; }
 
 /* Hero profile card */
 .hero {
@@ -132,6 +133,22 @@ main {
   border: 1px solid rgba(255, 255, 255, 0.28);
   color: #fff;
 }
+.hero-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+.hero-btn {
+  margin: 0;
+  padding: 3px 10px;
+  font-size: 12px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  color: #fff;
+}
+.hero-btn:hover { background: rgba(255, 255, 255, 0.24); }
 .wallet {
   background: linear-gradient(160deg, #ffe08a, var(--gold));
   color: var(--ink);
@@ -603,8 +620,37 @@ nav em {
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .flake { display: none; }
 }
-@media (max-width: 480px) {
-  .bar h1 { font-size: 20px; }
-  .hero { padding: 14px; }
-  .wallet { width: 100%; font-size: 22px; }
+@media (max-width: 600px) {
+  main { padding: 0 10px 108px; }
+  .bar { padding: 8px 2px 10px; gap: 6px; }
+  .bar h1 { font-size: 19px; }
+  .bar button { padding: 5px 10px; font-size: 12px; }
+  .hero { padding: 13px 14px; gap: 10px; border-radius: 22px; }
+  .avatar { width: 50px; height: 50px; font-size: 26px; }
+  .hero .who h3 { font-size: 18px; }
+  .wallet { width: 100%; font-size: 21px; padding: 6px 14px; }
+  .card { padding: 14px; border-radius: 18px; }
+  input, select, textarea { font-size: 16px; }
+  .post { border-radius: 20px; }
+  .post-top { padding: 12px 13px 8px; }
+  .post-body { padding: 0 13px 10px; }
+  .post-actions { padding: 9px 12px 11px; }
+  .react-btn { padding: 5px 9px; font-size: 13px; }
+  nav {
+    justify-content: flex-start;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding: 6px 6px max(8px, env(safe-area-inset-bottom));
+  }
+  nav::-webkit-scrollbar { display: none; }
+  nav button {
+    flex: 0 0 auto;
+    min-width: 64px;
+    max-width: 92px;
+    font-size: 10.5px;
+    padding: 6px 4px;
+  }
+  nav button span { font-size: 20px; }
+  nav em { inset-inline-end: 6px; min-width: 18px; height: 18px; font-size: 10px; }
 }

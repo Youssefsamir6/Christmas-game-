@@ -64,7 +64,7 @@ Deno.serve(async (req) => {
       username,
       name,
       role,
-      bal: role === 'user' ? 50 : 0,
+      bal: 0,
     });
     if (res.error) {
       await db.auth.admin.deleteUser(data.user.id);
