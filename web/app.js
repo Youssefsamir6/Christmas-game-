@@ -207,7 +207,7 @@ async function refresh() {
   const n = ++loading; const { data: { session } } = await sb.auth.getSession();
   if (!session) { S = { ...S, me: null }; return render() }
   const { data, error } = await sb.rpc('get_state'); if (n !== loading) return;
-  if (error) { toast('No connection. Try again.'); return }
+  if (error) { console.error('get_state:', error); toast(error.message || 'No connection. Try again.'); return }
   S = { ...data, lang: S.lang }; render()
 }
 
