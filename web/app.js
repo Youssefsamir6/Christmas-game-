@@ -88,7 +88,10 @@ Object.assign(AR, {
   "Password must be at least 6 characters": "كلمة المرور لازم تكون 6 حروف على الأقل",
   "Passwords do not match": "كلمتين المرور مش متطابقتين",
   "Password updated!": "تم تغيير كلمة المرور!",
-  "Could not update password": "مقدرناش نغير كلمة المرور"
+  "Could not update password": "مقدرناش نغير كلمة المرور",
+  "Delivery proof photo": "صورة إثبات التوصيل",
+  "Add a photo proving the gift was delivered": "ضيف صورة تثبت إن الهدية اتسلمت",
+  "Delivery confirmed!": "تم تأكيد التوصيل!"
 });
 const ICON = { Wall: '🔥', Today: '📬', 'My tasks': '🎄', Gifts: '🎁', Suggest: '💡', Ranking: '🏆', Approve: '✅', Tasks: '📋', People: '👥', Rewards: '⭐', Profile: '⚙️' };
 
@@ -184,12 +187,12 @@ function view(u) {
       h += card(`<h3>🎁 ${tx('Send a secret gift')}</h3><p class="muted">${tx('Another scout delivers it. Only the creator can see who sent it.')}</p>
    <label>${tx('To')}<select id="gto">${opts(others)}</select></label><label>${tx('Delivered by')}<select id="gc"><option value="">${tx('Surprise me (random)')}</option>${opts(others)}</select></label>
    <input id="gw" maxlength="100" placeholder="${tx('Gift or message (e.g. a chocolate and a kind note)')}"><input id="ga" type="number" min="0" placeholder="${tx('Aurels to include (optional)')}"><label>${tx('Add photos or videos (optional)')}<input type="file" accept="image/*,video/*" multiple id="gf"></label><p class="muted">⚠️ ${tx('Your face or voice can reveal who you are.')}</p><button data-a="gift">${tx('Send')} 🤫</button>`);
-      h += S.gifts.filter(g => g.courier === u.id && g.status === 'courier').map(g => card(`<h3>🛷 ${tx('Delivery mission')}</h3>${tx('Deliver')} <b>${esc(g.what)}</b> ${tx('to')} ${nm(g.to)}<br>${tx('You earn when they confirm:')} ${au(10)}<br><button class="gold" data-a="delivered" data-v="${g.id}">${tx('I delivered it')}</button>`, 'red')).join('');
-      h += S.gifts.filter(g => g.to === u.id && g.status !== 'courier').map(g => card(`<h3>🎅 ${tx('From your Secret Santa')}</h3>${esc(g.what)} ${g.amt ? `<span class="pill">+${au(g.amt)}</span>` : ''}${media(g.media)}<div class="muted">${tx('Brought by')} ${tx(user(g.courier).name)}</div>${g.status === 'delivered' ? `<button class="alt" data-a="received" data-v="${g.id}">${tx('I got it!')}</button>` : '✅ ' + tx('Received')}`)).join('');
-      h += S.gifts.filter(g => g.from === u.id).map(g => card(`${tx('You sent')} <b>${esc(g.what)}</b> ${tx('to')} ${nm(g.to)}<div class="muted">${tx({ courier: 'On the sleigh', delivered: 'Delivered, waiting for confirmation', received: 'Received' }[g.status])}</div>`)).join('');
+      h += S.gifts.filter(g => g.courier === u.id && g.status === 'courier').map(g => card(`<h3>🛷 ${tx('Delivery mission')}</h3>${tx('Deliver')} <b>${esc(g.what)}</b> ${tx('to')} ${nm(g.to)}<br>${tx('You earn when they confirm:')} ${au(10)}<label>${tx('Delivery proof photo')}<input type="file" accept="image/*,video/*" id="df${g.id}"></label><button class="gold" data-a="delivered" data-v="${g.id}">${tx('I delivered it')}</button>`, 'red')).join('');
+      h += S.gifts.filter(g => g.to === u.id && g.status !== 'courier').map(g => card(`<h3>🎅 ${tx('From your Secret Santa')}</h3>${esc(g.what)} ${g.amt ? `<span class="pill">+${au(g.amt)}</span>` : ''}${media(g.media)}${g.deliveryMedia && g.deliveryMedia.length ? `<div class="muted" style="margin-top:8px">📸 ${tx('Delivery proof photo')}</div>${media(g.deliveryMedia)}` : ''}<div class="muted">${tx('Brought by')} ${tx(user(g.courier).name)}</div>${g.status === 'delivered' ? `<button class="alt" data-a="received" data-v="${g.id}">${tx('I got it!')}</button>` : '✅ ' + tx('Received')}`)).join('');
+      h += S.gifts.filter(g => g.from === u.id).map(g => card(`${tx('You sent')} <b>${esc(g.what)}</b> ${tx('to')} ${nm(g.to)}${g.deliveryMedia && g.deliveryMedia.length ? `<div class="muted" style="margin-top:6px">📸 ${tx('Delivery proof photo')}</div>${media(g.deliveryMedia)}` : ''}<div class="muted">${tx({ courier: 'On the sleigh', delivered: 'Delivered, waiting for confirmation', received: 'Received' }[g.status])}</div>`)).join('');
     }
     if (u.role !== 'user') {
-      h += card(`${H('Secret Santa draw')}<p class="muted">${tx('Gives every scout one other scout to surprise.')}</p><button data-a="draw">${tx('Draw names')}</button>${Object.entries(S.santa).map(([a, b]) => `<div class="line">${tx(user(a).name)} 🎁 ${tx(user(b).name)}</div>`).join('')}`) + (S.gifts.map(g => card(`${nm(g.from)} ${tx('to')} ${nm(g.to)} ${tx('via')} ${nm(g.courier)}<div>${esc(g.what)} · ${au(g.amt)}</div>${media(g.media)}<div class="muted">${tx({ courier: 'On the sleigh', delivered: 'Delivered, waiting for confirmation', received: 'Received' }[g.status])}</div>`)).join('') || card(tx('No gifts sent yet.')));
+      h += card(`${H('Secret Santa draw')}<p class="muted">${tx('Gives every scout one other scout to surprise.')}</p><button data-a="draw">${tx('Draw names')}</button>${Object.entries(S.santa).map(([a, b]) => `<div class="line">${tx(user(a).name)} 🎁 ${tx(user(b).name)}</div>`).join('')}`) + (S.gifts.map(g => card(`${nm(g.from)} ${tx('to')} ${nm(g.to)} ${tx('via')} ${nm(g.courier)}<div>${esc(g.what)} · ${au(g.amt)}</div>${media(g.media)}${g.deliveryMedia && g.deliveryMedia.length ? `<div class="muted" style="margin-top:6px">📸 ${tx('Delivery proof photo')}</div>${media(g.deliveryMedia)}` : ''}<div class="muted">${tx({ courier: 'On the sleigh', delivered: 'Delivered, waiting for confirmation', received: 'Received' }[g.status])}</div>`)).join('') || card(tx('No gifts sent yet.')));
     }
     return h;
   }
@@ -312,8 +315,14 @@ const act = {
     if (!await rpc('send_gift', { p_to: to, p_courier: c, p_what: w, p_amt: a, p_media: m })) { await removeFiles(m); return }
     toast('Your gift is on the sleigh'); return true
   },
-  delivered: v => rpc('move_gift', { gift: v }),
-  received: v => rpc('move_gift', { gift: v }),
+  async delivered(v) {
+    const input = $('df' + v);
+    if (!input || !input.files.length) { toast('Add a photo proving the gift was delivered'); return }
+    const m = await attach(input); if (!m) return;
+    if (!await rpc('move_gift', { gift: v, p_media: m })) { await removeFiles(m); return }
+    toast('Delivery confirmed!'); return true
+  },
+  received: v => rpc('move_gift', { gift: v, p_media: [] }),
   draw: () => rpc('draw_santa'),
   async addUser() {
     const name = $('pn').value.trim(), username = $('pu').value.trim().toLowerCase(), password = $('pp').value, role = $('pr').value;

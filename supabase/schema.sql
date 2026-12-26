@@ -12,7 +12,7 @@ create table runs(id uuid primary key default gen_random_uuid(), uid uuid not nu
 create unique index runs_daily_uid_day on runs(uid,day) where source='daily';
 create table gifts(id uuid primary key default gen_random_uuid(), from_id uuid not null references profiles on delete cascade, to_id uuid not null references profiles on delete cascade,
   courier uuid not null references profiles on delete cascade, what text not null, amt int not null default 0 check (amt>=0), media jsonb not null default '[]',
-  status text not null default 'courier', created timestamptz not null default now());
+  delivery_media jsonb not null default '[]', status text not null default 'courier', created timestamptz not null default now());
 create table push_subs(endpoint text primary key, uid uuid not null references profiles on delete cascade, sub jsonb not null);
 create table reactions(run_id uuid not null references runs on delete cascade, uid uuid not null references profiles on delete cascade,
   emoji text not null check (emoji in ('🎄','❤️','🔥','👏','⭐','😂')), created timestamptz not null default now(), primary key(run_id,uid,emoji));
@@ -74,7 +74,8 @@ begin
    'gifts',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'to',to_id,'courier',courier,'what',what,'status',status,
              'from',case when staff or from_id=me.id then from_id end,
              'amt',case when staff or from_id=me.id or (to_id=me.id and status<>'courier') then amt else 0 end,
-             'media',case when staff or from_id=me.id or (to_id=me.id and status<>'courier') then media else '[]' end) order by created),'[]')
+             'media',case when staff or from_id=me.id or (to_id=me.id and status<>'courier') then media else '[]' end,
+             'deliveryMedia',case when staff or from_id=me.id or courier=me.id or (to_id=me.id and status<>'courier') then delivery_media else '[]' end) order by created),'[]')
            from gifts where staff or from_id=me.id or courier=me.id or (to_id=me.id and status<>'courier')),
    'reactions',(select coalesce(jsonb_agg(jsonb_build_object('run',run_id,'uid',uid,'emoji',emoji)),'[]')
            from reactions x where exists(select 1 from runs r where r.id=x.run_id and r.status='done')),
@@ -169,12 +170,15 @@ begin
   -- Remove the uploader from gift files so they cannot reveal the sender.
   update storage.objects set owner=null, owner_id=null where bucket_id='media' and name in (select e->>'id' from jsonb_array_elements(p_media) e);
 end $$;
-create function move_gift(gift uuid) returns void language plpgsql security definer set search_path=public as $$
-declare g gifts;
+create function move_gift(gift uuid, p_media jsonb default '[]') returns void language plpgsql security definer set search_path=public as $$
+declare g gifts; m jsonb;
 begin
   perform need('user','admin');
   select * into g from gifts where id=gift for update;
-  if g.status='courier' and g.courier=auth.uid() then update gifts set status='delivered' where id=gift;
+  if g.status='courier' and g.courier=auth.uid() then
+    m := check_media(p_media);
+    if jsonb_array_length(m)=0 then raise exception 'Add a photo proving the gift was delivered'; end if;
+    update gifts set status='delivered', delivery_media=m where id=gift;
   elsif g.status='delivered' and g.to_id=auth.uid() then
     update gifts set status='received' where id=gift;
     update profiles set bal=bal+g.amt where id=g.to_id;
@@ -236,7 +240,7 @@ end $$;
 -- Lock down: signed-in users call the app functions; only the server key runs the daily job.
 revoke execute on all functions in schema public from public, anon, authenticated;
 grant execute on function get_state(), answer_task(uuid,boolean), submit_proof(uuid,text,jsonb), review_run(uuid,text), add_task(text,text,text,int,uuid,boolean),
-  review_task(uuid,boolean,text,int), set_reward(text,int), send_gift(uuid,uuid,text,int,jsonb), move_gift(uuid), draw_santa(), save_push(jsonb), drop_push(text),
+  review_task(uuid,boolean,text,int), set_reward(text,int), send_gift(uuid,uuid,text,int,jsonb), move_gift(uuid,jsonb), draw_santa(), save_push(jsonb), drop_push(text),
   toggle_reaction(uuid,text), add_comment(uuid,text), delete_comment(uuid), update_name(text) to authenticated;
 grant execute on function assign_daily() to service_role;
 
@@ -245,7 +249,8 @@ insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types) v
 create function can_see(path text) returns boolean language sql stable security definer set search_path=public as $$
   select my_role() in ('admin','creator')
   or exists(select 1 from runs r, jsonb_array_elements(r.media) e where e->>'id'=path and (r.uid=auth.uid() or r.share))
-  or exists(select 1 from gifts g, jsonb_array_elements(g.media) e where e->>'id'=path and (g.from_id=auth.uid() or (g.to_id=auth.uid() and g.status<>'courier'))) $$;
+  or exists(select 1 from gifts g, jsonb_array_elements(g.media) e where e->>'id'=path and (g.from_id=auth.uid() or (g.to_id=auth.uid() and g.status<>'courier')))
+  or exists(select 1 from gifts g, jsonb_array_elements(g.delivery_media) e where e->>'id'=path and (g.from_id=auth.uid() or g.courier=auth.uid() or (g.to_id=auth.uid() and g.status<>'courier'))) $$;
 grant execute on function can_see(text), my_role() to authenticated;
 create policy media_add on storage.objects for insert to authenticated with check (bucket_id='media' and my_role() is not null);
 create policy media_read on storage.objects for select to authenticated using (bucket_id='media' and (owner_id=auth.uid()::text or can_see(name)));
