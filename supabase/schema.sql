@@ -1,6 +1,7 @@
 -- Aurel Quest database. Paste into Supabase > SQL Editor and run once.
 create table profiles(id uuid primary key references auth.users on delete cascade, username text unique not null, name text not null,
-  role text not null check (role in ('creator','admin','user')), bal int not null default 0 check (bal>=0), santa uuid references profiles on delete set null);
+  role text not null check (role in ('creator','admin','user')), bal int not null default 0 check (bal>=0), santa uuid references profiles on delete set null,
+  avatar text);
 create table rewards(id text primary key, icon text not null, name text not null, pts int not null check (pts>0), sort int not null);
 create table tasks(id uuid primary key default gen_random_uuid(), title text not null, descr text not null, reward text not null references rewards,
   hours int not null default 24 check (hours between 1 and 720), ok boolean not null default false, removed boolean not null default false,
@@ -18,11 +19,13 @@ create table reactions(run_id uuid not null references runs on delete cascade, u
   emoji text not null check (emoji in ('🎄','❤️','🔥','👏','⭐','😂')), created timestamptz not null default now(), primary key(run_id,uid,emoji));
 create table comments(id uuid primary key default gen_random_uuid(), run_id uuid not null references runs on delete cascade, uid uuid not null references profiles on delete cascade,
   body text not null check (length(trim(body)) between 1 and 300), created timestamptz not null default now());
+create table messages(id uuid primary key default gen_random_uuid(), from_id uuid not null references profiles on delete cascade,
+  to_id uuid references profiles on delete cascade, body text not null check (length(trim(body)) between 1 and 500), created timestamptz not null default now());
 
 -- No policies: the app can only reach the tables through the functions below.
 alter table profiles enable row level security; alter table rewards enable row level security; alter table tasks enable row level security;
 alter table runs enable row level security; alter table gifts enable row level security; alter table push_subs enable row level security;
-alter table reactions enable row level security; alter table comments enable row level security;
+alter table reactions enable row level security; alter table comments enable row level security; alter table messages enable row level security;
 
 insert into rewards values ('tree','🎄','Christmas Tree',10,1),('deer','🦌','Reindeer',20,2),('santa','🎅','Santa',35,3),('star','🌟','Golden Star',50,4);
 insert into tasks(title,descr,reward,hours,ok) values
@@ -60,7 +63,7 @@ begin
   update runs set status='expired' where status='active' and due<now();
   if me.role in ('user','admin') then perform offer_task(me.id); end if;
   return jsonb_build_object('me',me.id,'today',cairo_today(),
-   'users',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'u',case when me.role='creator' or id=me.id then username end,'name',name,'role',role,'bal',case when staff or id=me.id or role in ('user','admin') then bal end)),'[]') from profiles),
+   'users',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'u',case when me.role='creator' or id=me.id then username end,'name',name,'role',role,'bal',case when staff or id=me.id or role in ('user','admin') then bal end,'avatar',avatar)),'[]') from profiles),
    'rewards',(select jsonb_agg(jsonb_build_object('id',id,'icon',icon,'name',name,'pts',pts) order by sort) from rewards),
    'tasks',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'title',title,'desc',descr,'reward',reward,'hours',hours,'ok',ok,'by',by_user,'forUser',for_user)),'[]')
             from tasks where not removed and (staff or by_user=me.id)),
@@ -80,7 +83,10 @@ begin
    'reactions',(select coalesce(jsonb_agg(jsonb_build_object('run',run_id,'uid',uid,'emoji',emoji)),'[]')
            from reactions x where exists(select 1 from runs r where r.id=x.run_id and r.status='done')),
    'comments',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'run',run_id,'uid',uid,'body',body,'at',(extract(epoch from created)*1000)::bigint) order by created),'[]')
-           from comments c where exists(select 1 from runs r where r.id=c.run_id and r.status='done')));
+           from comments c where exists(select 1 from runs r where r.id=c.run_id and r.status='done')),
+   'messages',(select coalesce(jsonb_agg(m order by (m->>'at')::bigint),'[]') from (
+           select jsonb_build_object('id',id,'from',from_id,'to',to_id,'body',body,'at',(extract(epoch from created)*1000)::bigint) as m
+           from messages where to_id is null or from_id=me.id or to_id=me.id order by created desc limit 200) sub));
 end $$;
 
 -- Accept only files that the caller uploaded.
@@ -237,17 +243,48 @@ begin
   update profiles set name=clean where id=auth.uid();
 end $$;
 
+create function update_avatar(p_path text) returns void language plpgsql security definer set search_path=public as $$
+begin
+  perform need('user','admin','creator');
+  if p_path is null or trim(p_path)='' then
+    update profiles set avatar=null where id=auth.uid();
+    return;
+  end if;
+  if not exists(select 1 from storage.objects o where o.bucket_id='media' and o.name=p_path and o.owner_id=auth.uid()::text) then
+    raise exception 'Not allowed';
+  end if;
+  update profiles set avatar=p_path where id=auth.uid();
+end $$;
+
+create function send_message(p_to uuid default null, p_body text default '') returns void language plpgsql security definer set search_path=public as $$
+declare txt text := left(trim(coalesce(p_body,'')),500);
+begin
+  perform need('user','admin','creator');
+  if txt='' then raise exception 'Write a message first'; end if;
+  if p_to is not null then
+    if p_to=auth.uid() or not exists(select 1 from profiles where id=p_to) then raise exception 'Not allowed'; end if;
+  end if;
+  insert into messages(from_id,to_id,body) values(auth.uid(),p_to,txt);
+end $$;
+
+create function delete_message(p_id uuid) returns void language plpgsql security definer set search_path=public as $$
+begin
+  perform need('user','admin','creator');
+  delete from messages where id=p_id and (from_id=auth.uid() or (to_id is null and my_role() in ('admin','creator')));
+end $$;
+
 -- Lock down: signed-in users call the app functions; only the server key runs the daily job.
 revoke execute on all functions in schema public from public, anon, authenticated;
 grant execute on function get_state(), answer_task(uuid,boolean), submit_proof(uuid,text,jsonb), review_run(uuid,text), add_task(text,text,text,int,uuid,boolean),
   review_task(uuid,boolean,text,int), set_reward(text,int), send_gift(uuid,uuid,text,int,jsonb), move_gift(uuid,jsonb), draw_santa(), save_push(jsonb), drop_push(text),
-  toggle_reaction(uuid,text), add_comment(uuid,text), delete_comment(uuid), update_name(text) to authenticated;
+  toggle_reaction(uuid,text), add_comment(uuid,text), delete_comment(uuid), update_name(text), update_avatar(text), send_message(uuid,text), delete_message(uuid) to authenticated;
 grant execute on function assign_daily() to service_role;
 
 -- Private file storage.
 insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types) values('media','media',false,31457280,array['image/*','video/*']);
 create function can_see(path text) returns boolean language sql stable security definer set search_path=public as $$
   select my_role() in ('admin','creator')
+  or exists(select 1 from profiles p where p.avatar=path)
   or exists(select 1 from runs r, jsonb_array_elements(r.media) e where e->>'id'=path and (r.uid=auth.uid() or r.share))
   or exists(select 1 from gifts g, jsonb_array_elements(g.media) e where e->>'id'=path and (g.from_id=auth.uid() or (g.to_id=auth.uid() and g.status<>'courier')))
   or exists(select 1 from gifts g, jsonb_array_elements(g.delivery_media) e where e->>'id'=path and (g.from_id=auth.uid() or g.courier=auth.uid() or (g.to_id=auth.uid() and g.status<>'courier'))) $$;

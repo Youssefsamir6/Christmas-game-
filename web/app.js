@@ -3,9 +3,9 @@ const C = window.AUREL_CONFIG;
 const sb = window.supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY);
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
-let S = { me: null, users: [], tasks: [], runs: [], gifts: [], rewards: [], santa: {}, reactions: [], comments: [], lang: 'ar' };
+let S = { me: null, users: [], tasks: [], runs: [], gifts: [], rewards: [], santa: {}, reactions: [], comments: [], messages: [], lang: 'ar' };
 try { S.lang = localStorage.getItem('aurelLang') || 'ar' } catch (e) { }
-let tab = '', wall = 'all';
+let tab = '', wall = 'all', chatMode = 'general', chatTo = null;
 const openComments = new Set();
 const EMOJIS = ['🎄', '❤️', '🔥', '👏', '⭐', '😂'];
 const me = () => S.users.find(u => u.id === S.me);
@@ -91,9 +91,25 @@ Object.assign(AR, {
   "Could not update password": "مقدرناش نغير كلمة المرور",
   "Delivery proof photo": "صورة إثبات التوصيل",
   "Add a photo proving the gift was delivered": "ضيف صورة تثبت إن الهدية اتسلمت",
-  "Delivery confirmed!": "تم تأكيد التوصيل!"
+  "Delivery confirmed!": "تم تأكيد التوصيل!",
+  "Profile photo": "صورة الحساب",
+  "Upload photo": "رفع صورة",
+  "Remove photo": "حذف الصورة",
+  "Photo updated!": "تم تحديث الصورة!",
+  "Photo removed": "تم حذف الصورة",
+  "Choose a photo first": "اختار صورة الأول",
+  "Only images, please": "صور بس من فضلك",
+  "Chat": "الدردشة",
+  "General": "عامة",
+  "Private": "خاصة",
+  "General chat": "الدردشة العامة",
+  "Private chat": "دردشة خاصة",
+  "Pick someone to chat with": "اختار حد تكلمه خاص",
+  "No messages yet. Say hi!": "مفيش رسائل لسه. ابعت سلام!",
+  "Write a message...": "اكتب رسالة...",
+  "Write a message first": "اكتب رسالة الأول"
 });
-const ICON = { Wall: '🔥', Today: '📬', 'My tasks': '🎄', Gifts: '🎁', Suggest: '💡', Ranking: '🏆', Approve: '✅', Tasks: '📋', People: '👥', Rewards: '⭐', Profile: '⚙️' };
+const ICON = { Wall: '🔥', Today: '📬', 'My tasks': '🎄', Gifts: '🎁', Suggest: '💡', Ranking: '🏆', Approve: '✅', Tasks: '📋', People: '👥', Rewards: '⭐', Profile: '⚙️', Chat: '💬' };
 
 
 Object.assign(AR, { "Turn on notifications": "فعّل الإشعارات", "Notifications are on": "الإشعارات شغالة", "Notifications are not supported here. On iPhone, first add the app to the Home Screen.": "الإشعارات مش متاحة هنا. على الآيفون ضيف التطبيق للشاشة الرئيسية الأول.", "Notifications were not allowed": "الإشعارات مش مسموحة", "No connection. Try again.": "مفيش اتصال. حاول تاني.", "Not allowed": "مش مسموح", "Use a name, a username of 3-20 English letters or digits, and a password of 6+ characters": "اكتب الاسم، واسم مستخدم من 3 لـ 20 حرف أو رقم إنجليزي، وكلمة مرور 6 حروف على الأقل", "One moment...": "لحظة..." });
@@ -115,15 +131,18 @@ function render() {
   <button class="main" data-a="login">${tx('Enter')} 🎁</button>
   <p class="muted">${tx('You stay logged in until you log out.')}</p></div>`; return
   }
-  const tabs = u.role === 'user' ? ['Today', 'Wall', 'My tasks', 'Gifts', 'Suggest', 'Ranking'] : u.role === 'admin' ? ['Today', 'My tasks', 'Wall', 'Gifts', 'Ranking', 'Approve', 'Tasks', 'Rewards'] : ['Approve', 'Wall', 'Tasks', 'People', 'Rewards', 'Gifts', 'Ranking'];
+  const tabs = u.role === 'user' ? ['Today', 'Wall', 'Chat', 'My tasks', 'Gifts', 'Suggest', 'Ranking'] : u.role === 'admin' ? ['Today', 'My tasks', 'Wall', 'Chat', 'Gifts', 'Ranking', 'Approve', 'Tasks', 'Rewards'] : ['Approve', 'Wall', 'Chat', 'Tasks', 'People', 'Rewards', 'Gifts', 'Ranking'];
   if (!tabs.includes(tab) && tab !== 'Profile') tab = tabs[0];
   const n = { Approve: S.tasks.filter(k => !k.ok).length + S.runs.filter(r => r.status === 'submitted').length, Gifts: u.role !== 'creator' ? S.gifts.filter(g => (g.courier === u.id && g.status === 'courier') || (g.to === u.id && g.status === 'delivered')).length : 0 };
   const tabLabel = k => k === 'Wall' ? tx('FYP') : tx(k);
-  A.innerHTML = top + `<div class="hero"><div class="avatar">${{ user: '🧒', admin: '🧑‍🏫', creator: '🎅' }[u.role]}</div><div class="who"><h3>${tx(u.name)}</h3><div class="hero-meta"><span class="role-chip">${tx(u.role)}</span><button class="ghost small hero-btn" data-a="tab" data-v="Profile">⚙️ ${tx('Profile')}</button></div></div>${u.role !== 'creator' ? `<div class="wallet"><bdi>${au(u.bal)}</bdi><small>${tx('Aurels')} · AUR</small></div>` : ''}</div>
+  A.innerHTML = top + `<div class="hero"><div class="avatar">${avHtml(u, { user: '🧒', admin: '🧑‍🏫', creator: '🎅' }[u.role])}</div><div class="who"><h3>${tx(u.name)}</h3><div class="hero-meta"><span class="role-chip">${tx(u.role)}</span><button class="ghost small hero-btn" data-a="tab" data-v="Profile">⚙️ ${tx('Profile')}</button></div></div>${u.role !== 'creator' ? `<div class="wallet"><bdi>${au(u.bal)}</bdi><small>${tx('Aurels')} · AUR</small></div>` : ''}</div>
  <div class="grid">${view(u)}</div>
  <nav>${tabs.map(k => `<button class="${k === tab ? 'on' : ''}" data-a="tab" data-v="${k}"><span>${ICON[k]}</span>${tabLabel(k)}${n[k] ? `<em>${n[k]}</em>` : ''}</button>`).join('')}</nav>`;
   fill();
+  const cl = document.querySelector('.chat-list'); if (cl) cl.scrollTop = cl.scrollHeight;
 }
+
+const avHtml = (u, fallback) => u && u.avatar ? `<img class="avatar-img" alt="${esc(u.name || '')}" data-media="${u.avatar}">` : (fallback ?? esc((u?.name || '?').slice(0, 1).toUpperCase()));
 
 const card = (h, c = '') => `<div class="card ${c}">${h}</div>`;
 const opts = (l, v) => l.map(x => `<option value="${x.id}" ${x.id === v ? 'selected' : ''}>${x.label ? esc(x.label) : tx(x.name)}</option>`).join('');
@@ -156,7 +175,7 @@ function postCard(r, u) {
   <div class="comment-form"><input id="c${r.id}" maxlength="300" placeholder="${tx('Write a comment...')}" data-cmt-run="${r.id}"><button class="alt" data-a="addCmt" data-v="${r.id}">${tx('Post')}</button></div>
  </div>`: '';
   return `<article class="post">
-  <div class="post-top"><div class="post-avatar">${init}</div><div class="post-meta"><strong>${tx(author.name)}</strong><span>${dt || '✅ ' + tx('Completed')}</span></div>${badge(r.rid)}</div>
+  <div class="post-top"><div class="post-avatar">${avHtml(author, init)}</div><div class="post-meta"><strong>${tx(author.name)}</strong><span>${dt || '✅ ' + tx('Completed')}</span></div>${badge(r.rid)}</div>
   <div class="post-body"><h3 class="post-title">✅ ${tx(r.title)}</h3>
    ${r.share ? `${r.note ? `<p class="post-note">${esc(r.note)}</p>` : ''}${r.media && r.media.length ? `<div class="post-media">${media(r.media)}</div>` : ''}` : `<div class="post-private">🔒 ${tx('Proof kept private by a leader')}</div>`}
   </div>
@@ -203,12 +222,29 @@ function view(u) {
   }
   if (tab === 'Tasks') return card(`${H('New task')}${taskForm(true)}<div style="margin-top:10px"><div class="muted">${tx('Ornaments guide')}</div>${rewardGuide()}</div>`, 'gold-top') + S.tasks.filter(k => k.ok).map(k => card(`<div class="row"><b>${tx(k.title)}</b>${badge(k.reward)}</div><div class="muted">${tx(k.desc)} · ${k.hours}${tx('h')}${k.forUser ? ` · 🎯 ${tx(user(k.forUser).name)}` : ''}</div><button class="ghost small" data-a="noTask" data-v="${k.id}">${tx('Remove')}</button>`)).join('');
   if (tab === 'People') return card(`${H('Add account')}<p class="muted">${tx('Username: 3-20 English letters, digits, _ or . · Password: 6+ characters')}</p><input id="pn" placeholder="${tx('Name')}"><input id="pu" placeholder="${tx('Username')}" dir="ltr" autocapitalize="none" autocomplete="off"><input id="pp" type="password" placeholder="${tx('Password')}" dir="ltr" autocomplete="new-password"><select id="pr"><option value="user">${tx('Scout')}</option><option value="admin">${tx('Admin (leader)')}</option></select><button data-a="addUser">${tx('Create')}</button>`) + card(S.users.map(p => `<div class="row line"><span><b>${tx(p.name)}</b> <bdi>@${esc(p.u)}</bdi> · ${tx(p.role)}</span>${p.role !== 'creator' ? au(p.bal) : ''}</div>`).join(''));
+  if (tab === 'Chat') {
+    const others = S.users.filter(p => p.id !== u.id);
+    if (chatMode === 'private' && (!chatTo || !others.some(p => p.id === chatTo))) chatTo = others[0]?.id || null;
+    const msgs = (S.messages || []).filter(m => chatMode === 'general' ? !m.to : ((m.from === u.id && m.to === chatTo) || (m.from === chatTo && m.to === u.id)));
+    const canDelMsg = m => m.from === u.id || (!m.to && u.role !== 'user');
+    const modeBar = `<div class="chat-tabs"><button class="${chatMode === 'general' ? 'gold' : 'ghost'}" data-a="chatMode" data-v="general">🌍 ${tx('General')}</button><button class="${chatMode === 'private' ? 'gold' : 'ghost'}" data-a="chatMode" data-v="private">🔒 ${tx('Private')}</button></div>`;
+    const peopleBar = chatMode === 'private' ? `<div class="chat-people">${others.map(p => `<button class="chat-person ${p.id === chatTo ? 'on' : ''}" data-a="chatTo" data-v="${p.id}"><span class="chat-avatar">${avHtml(p)}</span>${tx(p.name)}</button>`).join('')}</div>` : '';
+    const title = chatMode === 'general' ? `🌍 ${tx('General chat')}` : (chatTo ? `🔒 ${tx(user(chatTo).name)}` : `🔒 ${tx('Pick someone to chat with')}`);
+    const listHtml = msgs.map(m => {
+      const sender = user(m.from), isMine = m.from === u.id;
+      const tm = m.at ? new Date(m.at).toLocaleTimeString(S.lang === 'ar' ? 'ar-EG' : 'en-GB', { hour: '2-digit', minute: '2-digit' }) : '';
+      return `<div class="msg ${isMine ? 'mine' : ''}"><span class="chat-avatar">${avHtml(sender)}</span><div class="msg-bubble"><div class="msg-head"><b>${tx(sender.name)}</b><span>${tm}${canDelMsg(m) ? ` <button class="msg-del" data-a="delMsg" data-v="${m.id}" aria-label="${tx('Delete')}">✖</button>` : ''}</span></div><div class="msg-body">${esc(m.body)}</div></div></div>`;
+    }).join('') || `<div class="muted" style="text-align:center;padding:24px 0">${tx('No messages yet. Say hi!')}</div>`;
+    const formHtml = (chatMode === 'general' || chatTo) ? `<div class="chat-form"><input id="msgIn" maxlength="500" placeholder="${tx('Write a message...')}"><button class="alt" data-a="sendMsg">${tx('Send')}</button></div>` : '';
+    return `<div class="chat-wrap">${modeBar}${peopleBar}<div class="chat-box"><h3 style="margin:0">${title}</h3><div class="chat-list">${listHtml}</div>${formHtml}</div></div>`;
+  }
   if (tab === 'Profile') {
-    return card(`${H('Profile')}<label>${tx('Username')}<input value="${esc(u.u || '')}" dir="ltr" disabled></label><p class="muted" style="margin-top:0">🔒 ${tx('Username cannot be changed')}</p><label>${tx('Display name')}<input id="myname" maxlength="40" value="${esc(u.name)}"></label><button class="alt" data-a="saveName">${tx('Save name')}</button>`, 'gold-top')
+    return card(`${H('Profile photo')}<div class="profile-pic-row"><div class="profile-avatar">${avHtml(u, { user: '🧒', admin: '🧑‍🏫', creator: '🎅' }[u.role])}</div><div style="flex:1;min-width:160px"><input type="file" accept="image/*" id="avFile"><button class="alt small" data-a="saveAvatar">${tx('Upload photo')}</button>${u.avatar ? `<button class="ghost small" data-a="clearAvatar">${tx('Remove photo')}</button>` : ''}</div></div>`, 'gold-top')
+      + card(`${H('Profile')}<label>${tx('Username')}<input value="${esc(u.u || '')}" dir="ltr" disabled></label><p class="muted" style="margin-top:0">🔒 ${tx('Username cannot be changed')}</p><label>${tx('Display name')}<input id="myname" maxlength="40" value="${esc(u.name)}"></label><button class="alt" data-a="saveName">${tx('Save name')}</button>`)
       + card(`${H('Change password')}<label>${tx('New password')}<input id="np1" type="password" dir="ltr" autocomplete="new-password" placeholder="${tx('New password')}"></label><label>${tx('Confirm password')}<input id="np2" type="password" dir="ltr" autocomplete="new-password" placeholder="${tx('Confirm password')}"></label><button data-a="savePass">${tx('Change password')}</button>`);
   }
   if (tab === 'Rewards') return card(`${H('Ornament values')}${S.rewards.map(r => `<label>${r.icon} ${tx(r.name)} ✧<input type="number" min="1" id="v${r.id}" value="${r.pts}"></label>`).join('')}<button data-a="saveRew">${tx('Save')}</button><p class="muted">${tx('Tasks already offered use the new value when paid.')}</p>`);
-  return card(`<h3>🏆 ${tx('Ranking')}</h3>${players().sort((a, b) => b.bal - a.bal).map((p, i) => `<div class="rank-row ${i < 3 ? 'top' + (i + 1) : ''}"><span class="rank-left"><span class="rank-pos">${['🥇', '🥈', '🥉'][i] || i + 1}</span><b>${tx(p.name)}</b></span><b>${au(p.bal)}</b></div>`).join('')}`, 'wide gold-top');
+  return card(`<h3>🏆 ${tx('Ranking')}</h3>${players().sort((a, b) => b.bal - a.bal).map((p, i) => `<div class="rank-row ${i < 3 ? 'top' + (i + 1) : ''}"><span class="rank-left"><span class="rank-pos">${['🥇', '🥈', '🥉'][i] || i + 1}</span><span class="rank-avatar">${avHtml(p)}</span><b>${tx(p.name)}</b></span><b>${au(p.bal)}</b></div>`).join('')}`, 'wide gold-top');
 }
 const rewOpts = v => opts(S.rewards.map(r => ({ id: r.id, label: `${r.icon} ${t(r.name)} · ${au(r.pts)}` })), v);
 const taskForm = full => {
@@ -353,6 +389,33 @@ const act = {
     $('np1').value = ''; $('np2').value = '';
     toast('Password updated!');
   },
+  async saveAvatar() {
+    const input = $('avFile');
+    if (!input || !input.files.length) { toast('Choose a photo first'); return }
+    const f = input.files[0];
+    if (!f.type.startsWith('image/')) { toast('Only images, please'); return }
+    toast('One moment...');
+    const blob = await shrink(f), id = crypto.randomUUID() + '.jpg';
+    const { error } = await sb.storage.from('media').upload(id, blob, { contentType: 'image/jpeg' });
+    if (error) { toast('A file could not be read. Try another one.'); return }
+    if (!await rpc('update_avatar', { p_path: id })) { await removeFiles([{ id }]); return }
+    toast('Photo updated!'); return true
+  },
+  async clearAvatar() {
+    if (!await rpc('update_avatar', { p_path: null })) return;
+    toast('Photo removed'); return true
+  },
+  chatMode(v) { chatMode = v; render() },
+  chatTo(v) { chatTo = v; render() },
+  async sendMsg() {
+    const inp = $('msgIn'), body = (inp?.value || '').trim();
+    if (!body) { toast('Write a message first'); return }
+    const to = chatMode === 'private' ? chatTo : null;
+    if (!await rpc('send_message', { p_to: to, p_body: body })) return;
+    if (inp) inp.value = '';
+    return true
+  },
+  delMsg: v => rpc('delete_message', { p_id: v }),
   async notify() {
     if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) { toast('Notifications are not supported here. On iPhone, first add the app to the Home Screen.'); return }
     if (await Notification.requestPermission() !== 'granted') { toast('Notifications were not allowed'); return }
@@ -373,7 +436,8 @@ const act = {
 let busy = false;
 async function run(a, v, el) { if (!act[a] || busy) return; busy = true; try { if (await act[a](v, el)) await refresh() } catch (e) { console.error(e); toast('No connection. Try again.') } finally { busy = false } }
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b) run(b.dataset.a, b.dataset.v, b) });
-document.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.target.id === 'lp' || e.target.id === 'lu')) run('login'); else if (e.key === 'Enter' && e.target.dataset.cmtRun) run('addCmt', e.target.dataset.cmtRun) });
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.target.id === 'lp' || e.target.id === 'lu')) run('login'); else if (e.key === 'Enter' && e.target.dataset.cmtRun) run('addCmt', e.target.dataset.cmtRun); else if (e.key === 'Enter' && e.target.id === 'msgIn') run('sendMsg') });
+setInterval(() => { if (!document.hidden && S.me && tab === 'Chat' && !busy && !document.querySelector('input:focus,textarea:focus,select:focus')) refresh() }, 8000);
 let lastExpiry = 0;
 setInterval(() => { document.querySelectorAll('[data-due]').forEach(e => { e.textContent = left(+e.dataset.due); if (+e.dataset.due < Date.now() && +e.dataset.due > lastExpiry) { lastExpiry = +e.dataset.due; refresh() } }); document.querySelectorAll('[data-bar]').forEach(e => { const due = +e.dataset.bar, tot = Math.max(1, (+e.dataset.hours || 24) * 3600000); e.style.width = Math.max(0, Math.min(100, Math.round(((due - Date.now()) / tot) * 100))) + '%' }) }, 1000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && S.me && !busy && !document.querySelector('input:focus,textarea:focus,select:focus') && ![...document.querySelectorAll('input[type=file]')].some(i => i.files.length) && ![...document.querySelectorAll('textarea')].some(i => i.value)) refresh() });
