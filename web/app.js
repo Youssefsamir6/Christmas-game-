@@ -1,0 +1,264 @@
+// Aurel Quest web app. Settings are in config.js.
+const C=window.AUREL_CONFIG;
+const sb=window.supabase.createClient(C.SUPABASE_URL,C.SUPABASE_ANON_KEY);
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+let S={me:null,users:[],tasks:[],runs:[],gifts:[],rewards:[],santa:{},reactions:[],comments:[],lang:'ar'};
+try{S.lang=localStorage.getItem('aurelLang')||'ar'}catch(e){}
+let tab='',wall='all';
+const openComments=new Set();
+const EMOJIS=['🎄','❤️','🔥','👏','⭐','😂'];
+const me=()=>S.users.find(u=>u.id===S.me);
+const user=id=>S.users.find(u=>u.id===id)||{name:'?'};
+const players=()=>S.users.filter(u=>u.role==='user');
+const rew=id=>S.rewards.find(r=>r.id===id)||S.rewards[0];
+const badge=id=>{const r=rew(id);return `<span class="pill">${r.icon} ${au(r.pts)}</span>`};
+const today=()=>S.today;
+const au=n=>'\u2066'+n+' ✧\u2069';
+const AR={
+"Aurel Quest":"مغامرة أوريل","Scouts' Christmas adventure":"مغامرة الكريسماس للكشافة","Scouts' Christmas adventure · demo":"مغامرة الكريسماس للكشافة",
+"Join the adventure":"انضم إلى المغامرة","Username":"اسم المستخدم","Password":"كلمة المرور","Enter":"ادخل","You stay logged in until you log out.":"هتفضل مسجل دخولك لحد ما تخرج.","Demo accounts (password 1234):":"حسابات تجريبية (كلمة المرور 1234):",
+"Log out":"خروج","creator":"المنشئ","admin":"قائد","user":"كشاف","Aurels":"أوريل","Creator":"المنشئ","Leader Nada":"القائدة ندى","Mina":"مينا","Sara":"سارة","Youssef":"يوسف",
+"Today":"اليوم","My tasks":"مهامي","Gifts":"الهدايا","Suggest":"اقترح","Ranking":"الترتيب","Approve":"الموافقات","Tasks":"المهام","People":"الأعضاء","Rewards":"المكافآت",
+"Christmas Tree":"شجرة الكريسماس","Reindeer":"الرنة","Santa":"بابا نويل","Golden Star":"النجمة الذهبية",
+"Photo with a Christmas tree":"صورة مع شجرة الكريسماس","Find a decorated tree and take a photo with it.":"دوّر على شجرة مزينة واتصور معاها.",
+"Kindness mission":"مهمة الخير","Help someone at home without being asked, then tell us what you did.":"ساعد حد في البيت من غير ما يطلب، واحكيلنا عملت إيه.",
+"Make a card":"اعمل كارت","Make a Christmas card by hand and photograph it.":"اعمل كارت كريسماس بإيدك وصوّره.",
+"Meeting-place photo":"صورة في مكان الكشافة","Take a photo at the scout meeting place with your scarf on.":"اتصور في مكان اجتماع الكشافة وانت لابس المنديل.",
+"Carol time":"وقت الترانيم","Sing a Christmas carol with your family and share a photo or note.":"رنّم ترنيمة كريسماس مع عيلتك وابعت صورة أو رسالة.",
+"Waiting for your answer":"مستنية ردك","In progress":"شغال عليها","Waiting for approval":"مستنية الموافقة","Completed":"خلصت","Declined":"مرفوضة","Time ran out":"الوقت خلص","time limit":"المدة","h":"س","m":"د","s":"ث","left":"متبقي",
+"Accept":"موافق","Decline":"رفض","Sent back: please try again.":"رجعتلك: حاول تاني.","Photo":"صورة","Or write what you did":"أو اكتب عملت إيه","Send proof":"ابعت الإثبات",
+"Your Secret Santa mission":"مهمة بابا نويل السري","Prepare a surprise for":"حضّر مفاجأة لـ","Tell nobody!":"وما تقولش لحد!","No new task today. Come back tomorrow!":"مفيش مهمة جديدة النهارده. تعالى بكرة!","Demo: skip to tomorrow":"تجربة: انتقل لبكرة",
+"My collection":"مجموعتي","Finish a task to hang your first ornament.":"خلّص مهمة علشان تعلّق أول زينة.",
+"Suggest a task":"اقترح مهمة","A leader or the creator must approve it first.":"لازم قائد أو المنشئ يوافق عليها الأول.","Approved":"تمت الموافقة",
+"Send a secret gift":"ابعت هدية سرية","Another scout delivers it. Only the creator can see who sent it.":"كشاف تاني هيوصلها، والمنشئ بس هو اللي يعرف مين بعتها.","To":"إلى","Delivered by":"يوصلها","Surprise me (random)":"فاجئني (عشوائي)","Gift or message (e.g. a chocolate and a kind note)":"الهدية أو الرسالة (مثلاً شوكولاتة ورسالة حلوة)","Aurels to include (optional)":"أوريل مع الهدية (اختياري)","Send":"ابعت",
+"Delivery mission":"مهمة توصيل","Deliver":"وصّل","to":"إلى","You earn when they confirm:":"هتكسب لما يأكد الاستلام:","I delivered it":"وصّلتها","From your Secret Santa":"من بابا نويل السري","Brought by":"وصّلها","I got it!":"استلمتها!","Received":"تم الاستلام","You sent":"بعتّ","On the sleigh":"على الزلاجة","Delivered, waiting for confirmation":"اتسلمت، مستنية التأكيد",
+"Secret Santa draw":"قرعة بابا نويل السري","Gives every scout one other scout to surprise.":"كل كشاف هيطلعله كشاف تاني يفاجئه.","Draw names":"اعمل القرعة","via":"مع","No gifts sent yet.":"لسه مفيش هدايا.",
+"Suggested tasks":"مهام مقترحة","by":"من","Reward":"المكافأة","Hours":"الساعات","Reject":"رفض","Nothing waiting.":"مفيش حاجة مستنية.","Proof to check":"إثباتات للمراجعة","Proof photo":"صورة الإثبات","Photos or videos (up to 3)":"صور أو فيديوهات (لحد 3)","Add photos or videos (optional)":"ضيف صور أو فيديوهات (اختياري)","Your face or voice can reveal who you are.":"وشك أو صوتك ممكن يكشفوا انت مين.","Choose up to 3 files":"اختار 3 ملفات بالكتير","Only photos and videos, please":"صور وفيديوهات بس من فضلك","Each video must be under 30 MB":"كل فيديو لازم يكون أقل من 30 ميجا","A file could not be read. Try another one.":"في ملف مش راضي يفتح. جرّب غيره.","Approve and pay":"وافق وادفع","Send back":"رجّعها",
+"New task":"مهمة جديدة","Task title":"اسم المهمة","What should they do?":"المطلوب إيه؟","Time limit (hours)":"المدة (بالساعات)","Add task":"أضف المهمة","Send for approval":"ابعت للموافقة","Remove":"حذف",
+"Add account":"إضافة حساب","Name":"الاسم","Scout":"كشاف","Admin (leader)":"أدمن (قائد)","Create":"إنشاء","Ornament values":"قيمة الزينة","Save":"حفظ","Tasks already offered use the new value when paid.":"المهام المعروضة بالفعل هتاخد القيمة الجديدة وقت الدفع.",
+"Wrong username or password":"اسم المستخدم أو كلمة المرور غلط","Add a photo, a video or write what you did":"ضيف صورة أو فيديو أو اكتب عملت إيه","That photo could not be read. Try a JPG or PNG.":"الصورة مش راضية تفتح. جرّب JPG أو PNG.","Sent! A leader will check it.":"اتبعتت! قائد هيراجعها.","Paid":"تم دفع","Fill in the title and description":"اكتب اسم المهمة ووصفها","Task added":"المهمة اتضافت","Sent for approval":"اتبعتت للموافقة","Pick a different scout to deliver it":"اختار كشاف تاني يوصلها","Describe the gift":"اكتب الهدية إيه","You do not have that many Aurels":"معندكش أوريل كفاية","Your gift is on the sleigh":"هديتك على الزلاجة","You need at least 2 scouts":"محتاجين كشافين على الأقل","Name, username and a 4+ character password":"الاسم واسم المستخدم وكلمة مرور 4 حروف أو أكتر","That username is taken":"اسم المستخدم مستخدم قبل كده","Account created":"الحساب اتعمل","Saved":"اتحفظ","Your task for today is here!":"مهمة النهارده وصلت!","Browser storage is full or blocked. Changes may be lost.":"مساحة المتصفح مليانة أو مقفولة. ممكن التغييرات تضيع."
+};
+const t=s=>S&&S.lang==='ar'&&Object.hasOwn(AR,s)?AR[s]:s;
+const tx=s=>esc(t(s));
+Object.assign(AR,{
+  "Wall":"إنجازات الكشافة",
+  "FYP":"إنجازات الكشافة",
+  "Everyone":"الكل",
+  "Mine":"بتاعتي",
+  "No completed tasks yet.":"لسه مفيش مهام خلصت.",
+  "Approve and share on wall":"وافق واعرضها للكل",
+  "Approve, keep proof private":"وافق وخلّي الإثبات خاص",
+  "Comments":"التعليقات",
+  "Write a comment...":"اكتب تعليق...",
+  "Post":"نشر",
+  "No comments yet. Be the first!":"مفيش تعليقات لسه. كن أول واحد!",
+  "Write a comment first":"اكتب تعليق الأول",
+  "Delete":"حذف",
+  "Proof kept private by a leader":"الإثبات خاص (وافق عليه القائد)",
+  "Ornaments guide":"دليل قيمة الزينة",
+  "Comment added!":"اتضاف تعليقك!",
+  "Completed missions":"مهام مكتملة",
+  "No reactions yet":"مفيش تفاعلات لسه",
+  "Username: 3-20 English letters, digits, _ or . · Password: 6+ characters":"اسم المستخدم: 3-20 حرف/رقم إنجليزي أو _ أو . · كلمة المرور: 6 حروف على الأقل",
+  "Could not create account":"مقدرناش نعمل الحساب",
+  "Server is missing Supabase configuration":"إعدادات Supabase ناقصة على السيرفر",
+  "Account creation function is not reachable":"دالة إنشاء الحساب مش شغالة أو لسه ما اترفعتش"
+});
+const ICON={Wall:'🔥',Today:'📬','My tasks':'🎄',Gifts:'🎁',Suggest:'💡',Ranking:'🏆',Approve:'✅',Tasks:'📋',People:'👥',Rewards:'⭐'};
+
+
+Object.assign(AR,{"Turn on notifications":"فعّل الإشعارات","Notifications are on":"الإشعارات شغالة","Notifications are not supported here. On iPhone, first add the app to the Home Screen.":"الإشعارات مش متاحة هنا. على الآيفون ضيف التطبيق للشاشة الرئيسية الأول.","Notifications were not allowed":"الإشعارات مش مسموحة","No connection. Try again.":"مفيش اتصال. حاول تاني.","Not allowed":"مش مسموح","Use a name, a username of 3-20 English letters or digits, and a password of 6+ characters":"اكتب الاسم، واسم مستخدم من 3 لـ 20 حرف أو رقم إنجليزي، وكلمة مرور 6 حروف على الأقل","One moment...":"لحظة..."});
+let tt;function toast(m){const e=$('toast');e.textContent=t(m);e.style.display='block';clearTimeout(tt);tt=setTimeout(()=>e.style.display='none',3200)}
+const left=ms=>{const s=Math.max(0,Math.floor((ms-Date.now())/1000));return `${Math.floor(s/3600)}${t('h')} ${Math.floor(s/60)%60}${t('m')} ${s%60}${t('s')}`};
+function render(){
+ const u=me(),A=$('app'),ar=S.lang==='ar';
+ document.documentElement.lang=ar?'ar':'en';document.documentElement.dir=ar?'rtl':'ltr';
+ const top=`<div class="bar"><h1>🎄 ${tx('Aurel Quest')}</h1><div class="bar-actions"><button class="gold" data-a="lang">${ar?'English':'العربية'}</button>${u?`<button class="ghost" data-a="logout">${tx('Log out')}</button>`:''}</div></div>`;
+ if(!u){A.innerHTML=top+`<div class="card login"><div class="big">🎅🎄🦌</div><h2 style="color:var(--berry);justify-content:center">${tx('Join the adventure')}</h2><div class="muted">${tx("Scouts' Christmas adventure")}</div>
+  <input id="lu" placeholder="${tx('Username')}" aria-label="${tx('Username')}" autocomplete="username" dir="ltr"><input id="lp" type="password" placeholder="${tx('Password')}" aria-label="${tx('Password')}" autocomplete="current-password" dir="ltr">
+  <button class="main" data-a="login">${tx('Enter')} 🎁</button>
+  <p class="muted">${tx('You stay logged in until you log out.')}</p></div>`;return}
+ const tabs=u.role==='user'?['Today','Wall','My tasks','Gifts','Suggest','Ranking']:u.role==='admin'?['Approve','Wall','Tasks','Ranking']:['Approve','Wall','Tasks','People','Rewards','Gifts','Ranking'];
+ if(!tabs.includes(tab))tab=tabs[0];
+ const n={Approve:S.tasks.filter(k=>!k.ok).length+S.runs.filter(r=>r.status==='submitted').length,Gifts:u.role==='user'?S.gifts.filter(g=>(g.courier===u.id&&g.status==='courier')||(g.to===u.id&&g.status==='delivered')).length:0};
+ const tabLabel=k=>k==='Wall'?tx('FYP'):tx(k);
+ A.innerHTML=top+`<div class="hero"><div class="avatar">${{user:'🧒',admin:'🧑‍🏫',creator:'🎅'}[u.role]}</div><div class="who"><h3>${tx(u.name)}</h3><span class="role-chip">${tx(u.role)}</span></div>${u.role==='user'?`<div class="wallet"><bdi>${au(u.bal)}</bdi><small>${tx('Aurels')} · AUR</small></div>`:''}</div>
+ <div class="grid">${view(u)}</div>
+ <nav>${tabs.map(k=>`<button class="${k===tab?'on':''}" data-a="tab" data-v="${k}"><span>${ICON[k]}</span>${tabLabel(k)}${n[k]?`<em>${n[k]}</em>`:''}</button>`).join('')}</nav>`;
+ fill();
+}
+
+const card=(h,c='')=>`<div class="card ${c}">${h}</div>`;
+const opts=(l,v)=>l.map(x=>`<option value="${x.id}" ${x.id===v?'selected':''}>${x.label?esc(x.label):tx(x.name)}</option>`).join('');
+const timePct=r=>{const total=Math.max(1,(r.hours||24)*3600000);return Math.max(0,Math.min(100,Math.round(((r.due-Date.now())/total)*100)))};
+function runCard(r){
+ const st={offered:['📬','Waiting for your answer'],active:['⏳','In progress'],submitted:['👀','Waiting for approval'],done:['✅','Completed'],declined:['✖️','Declined'],expired:['⌛','Time ran out']}[r.status];
+ let h=`<div class="row"><h3>${tx(r.title)}</h3>${badge(r.rid)}</div><p>${tx(r.desc)}</p><div class="status-pill ${r.status}">${st[0]} ${tx(st[1])} · ${tx('time limit')} ${r.hours}${tx('h')}</div>`;
+ if(r.status==='offered')h+=`<div><button class="alt" data-a="accept" data-v="${r.id}">${tx('Accept')}</button><button class="ghost" data-a="decline" data-v="${r.id}">${tx('Decline')}</button></div>`;
+ if(r.status==='active')h+=`<div class="time-box"><div class="time"><span>⏱ <span data-due="${r.due}">${left(r.due)}</span></span><span>${tx('left')}</span></div><div class="time-bar"><i data-bar="${r.due}" data-hours="${r.hours||24}" style="width:${timePct(r)}%"></i></div></div>${r.back?`<p><b>${tx('Sent back: please try again.')}</b></p>`:''}
+  <label>${tx('Photos or videos (up to 3)')} <input type="file" accept="image/*,video/*" multiple id="f${r.id}"></label><textarea id="n${r.id}" placeholder="${tx('Or write what you did')}"></textarea><button class="alt" data-a="submit" data-v="${r.id}">${tx('Send proof')}</button>`;
+ return card(h);
+}
+const nm=id=>`<b>${tx(user(id).name)}</b>`;
+const rewardGuide=()=>`<div class="reward-guide">${S.rewards.map(r=>`<span class="ornament-chip"><b>${r.icon}</b>${tx(r.name)} · ${au(r.pts)}</span>`).join('')}</div>`;
+function postCard(r,u){
+ const author=user(r.uid),init=esc((author.name||'?').slice(0,1).toUpperCase());
+ const reacts=(S.reactions||[]).filter(x=>x.run===r.id);
+ const cmts=(S.comments||[]).filter(c=>c.run===r.id);
+ const isOpen=openComments.has(r.id);
+ const canDel=c=>c.uid===u.id||u.role!=='user';
+ const dt=r.doneAt?new Date(r.doneAt).toLocaleDateString(S.lang==='ar'?'ar-EG':'en-GB',{day:'numeric',month:'long'}):'';
+ const rBtns=EMOJIS.map(em=>{
+  const cnt=reacts.filter(x=>x.emoji===em).length;
+  const mineOn=reacts.some(x=>x.emoji===em&&x.uid===u.id);
+  return `<button class="react-btn ${mineOn?'on':''}" data-a="react" data-v="${r.id}" data-e="${em}" aria-label="${em}">${em}${cnt?`<span>${cnt}</span>`:''}</button>`;
+ }).join('');
+ const cHtml=isOpen?`<div class="comments-box">
+  ${cmts.map(c=>`<div class="comment-item"><div><b>${tx(user(c.uid).name)}</b>${esc(c.body)}</div>${canDel(c)?`<button class="comment-del" data-a="delCmt" data-v="${c.id}" aria-label="${tx('Delete')}">✖</button>`:''}</div>`).join('')||`<div class="muted" style="margin-bottom:6px">${tx('No comments yet. Be the first!')}</div>`}
+  <div class="comment-form"><input id="c${r.id}" maxlength="300" placeholder="${tx('Write a comment...')}" data-cmt-run="${r.id}"><button class="alt" data-a="addCmt" data-v="${r.id}">${tx('Post')}</button></div>
+ </div>`:'';
+ return `<article class="post">
+  <div class="post-top"><div class="post-avatar">${init}</div><div class="post-meta"><strong>${tx(author.name)}</strong><span>${dt||'✅ '+tx('Completed')}</span></div>${badge(r.rid)}</div>
+  <div class="post-body"><h3 class="post-title">✅ ${tx(r.title)}</h3>
+   ${r.share?`${r.note?`<p class="post-note">${esc(r.note)}</p>`:''}${r.media&&r.media.length?`<div class="post-media">${media(r.media)}</div>`:''}`:`<div class="post-private">🔒 ${tx('Proof kept private by a leader')}</div>`}
+  </div>
+  <div class="post-actions"><div class="react-row">${rBtns}<button class="comment-toggle" data-a="togCmt" data-v="${r.id}">💬 ${cmts.length||''} ${tx('Comments')}</button></div>${cHtml}</div>
+ </article>`;
+}
+
+function view(u){
+ const mine=S.runs.filter(r=>r.uid===u.id),H=(k)=>`<h3>${tx(k)}</h3>`,sec=k=>`<h2>${tx(k)}</h2>`,empty=k=>card(tx(k),'wide');
+ if(tab==='Today'){
+  const l=mine.filter(r=>['offered','active'].includes(r.status)||r.day===today()).reverse(),s=S.santa[u.id];
+  return (l.map(runCard).join('')||empty('No new task today. Come back tomorrow!'))+(s?card(`<h3>🤫 ${tx('Your Secret Santa mission')}</h3>${tx('Prepare a surprise for')} ${nm(s)}. ${tx('Tell nobody!')}`,'red'):'')+`<div class="wide"><button class="gold" data-a="notify">🔔 ${tx('Turn on notifications')}</button></div>`;
+ }
+ if(tab==='My tasks'){
+  const done=mine.filter(r=>r.status==='done');
+  return card(`${H('My collection')}<div class="shelf">${done.map(r=>{const rw=rew(r.rid);return `<span class="ornament-chip"><b>${rw.icon}</b>${au(rw.pts)}</span>`}).join('')||`<span class="muted">${tx('Finish a task to hang your first ornament.')}</span>`}</div>`,'wide gold-top')+mine.slice().reverse().map(runCard).join('');
+ }
+ if(tab==='Wall'){
+  const done=S.runs.filter(r=>r.status==='done'&&(u.role!=='user'||wall==='all'||r.uid===u.id)).sort((a,b)=>(b.doneAt||0)-(a.doneAt||0));
+  const filter=u.role==='user'?`<div class="feed-filters">${[['all','Everyone'],['mine','Mine']].map(([v,k])=>`<button class="${wall===v?'gold':'ghost'}" data-a="wall" data-v="${v}">${tx(k)}</button>`).join('')}</div>`:'';
+  return `<div class="feed-wrap"><div class="feed-head"><h2 style="margin:0">🔥 ${tx('FYP')}</h2>${filter}</div>${done.map(r=>postCard(r,u)).join('')||card(tx('No completed tasks yet.'))}</div>`;
+ }
+ if(tab==='Suggest')return card(`${H('Suggest a task')}<p class="muted">${tx('A leader or the creator must approve it first.')}</p>${taskForm(false)}`)+S.tasks.filter(k=>k.by===u.id).map(k=>card(`<b>${tx(k.title)}</b><div class="muted">${k.ok?'✅ '+tx('Approved'):'⏳ '+tx('Waiting for approval')}</div>`)).join('');
+ if(tab==='Gifts'&&u.role==='user'){
+  const others=players().filter(p=>p.id!==u.id);
+  let h=card(`<h3>🎁 ${tx('Send a secret gift')}</h3><p class="muted">${tx('Another scout delivers it. Only the creator can see who sent it.')}</p>
+   <label>${tx('To')}<select id="gto">${opts(others)}</select></label><label>${tx('Delivered by')}<select id="gc"><option value="">${tx('Surprise me (random)')}</option>${opts(others)}</select></label>
+   <input id="gw" maxlength="100" placeholder="${tx('Gift or message (e.g. a chocolate and a kind note)')}"><input id="ga" type="number" min="0" placeholder="${tx('Aurels to include (optional)')}"><label>${tx('Add photos or videos (optional)')}<input type="file" accept="image/*,video/*" multiple id="gf"></label><p class="muted">⚠️ ${tx('Your face or voice can reveal who you are.')}</p><button data-a="gift">${tx('Send')} 🤫</button>`);
+  h+=S.gifts.filter(g=>g.courier===u.id&&g.status==='courier').map(g=>card(`<h3>🛷 ${tx('Delivery mission')}</h3>${tx('Deliver')} <b>${esc(g.what)}</b> ${tx('to')} ${nm(g.to)}<br>${tx('You earn when they confirm:')} ${au(10)}<br><button class="gold" data-a="delivered" data-v="${g.id}">${tx('I delivered it')}</button>`,'red')).join('');
+  h+=S.gifts.filter(g=>g.to===u.id&&g.status!=='courier').map(g=>card(`<h3>🎅 ${tx('From your Secret Santa')}</h3>${esc(g.what)} ${g.amt?`<span class="pill">+${au(g.amt)}</span>`:''}${media(g.media)}<div class="muted">${tx('Brought by')} ${tx(user(g.courier).name)}</div>${g.status==='delivered'?`<button class="alt" data-a="received" data-v="${g.id}">${tx('I got it!')}</button>`:'✅ '+tx('Received')}`)).join('');
+  h+=S.gifts.filter(g=>g.from===u.id).map(g=>card(`${tx('You sent')} <b>${esc(g.what)}</b> ${tx('to')} ${nm(g.to)}<div class="muted">${tx({courier:'On the sleigh',delivered:'Delivered, waiting for confirmation',received:'Received'}[g.status])}</div>`)).join('');
+  return h;
+ }
+ if(tab==='Gifts')return card(`${H('Secret Santa draw')}<p class="muted">${tx('Gives every scout one other scout to surprise.')}</p><button data-a="draw">${tx('Draw names')}</button>${Object.entries(S.santa).map(([a,b])=>`<div class="line">${tx(user(a).name)} 🎁 ${tx(user(b).name)}</div>`).join('')}`)+(S.gifts.map(g=>card(`${nm(g.from)} ${tx('to')} ${nm(g.to)} ${tx('via')} ${nm(g.courier)}<div>${esc(g.what)} · ${au(g.amt)}</div>${media(g.media)}<div class="muted">${tx({courier:'On the sleigh',delivered:'Delivered, waiting for confirmation',received:'Received'}[g.status])}</div>`)).join('')||card(tx('No gifts sent yet.')));
+ if(tab==='Approve'){
+  const p=S.tasks.filter(k=>!k.ok),s=S.runs.filter(r=>r.status==='submitted');
+  return sec('Suggested tasks')+(p.map(k=>card(`<b>${tx(k.title)}</b> · ${tx('by')} ${tx(user(k.by).name)}<p>${tx(k.desc)}</p><label>${tx('Reward')}<select id="r${k.id}">${rewOpts(k.reward)}</select></label><label>${tx('Hours')}<input id="h${k.id}" type="number" min="1" value="${k.hours}"></label><button class="alt" data-a="okTask" data-v="${k.id}">${tx('Approve')}</button><button class="ghost" data-a="noTask" data-v="${k.id}">${tx('Reject')}</button>`)).join('')||empty('Nothing waiting.'))+
+  sec('Proof to check')+(s.map(r=>card(`<div class="row"><b>${tx(user(r.uid).name)}: ${tx(r.title)}</b>${badge(r.rid)}</div><p>${esc(r.note)}</p>${r.img?`<img class="proof" alt="${tx('Proof photo')}" src="${esc(r.img)}">`:''}${media(r.media)}<br><button class="alt" data-a="okRun" data-v="${r.id}">${tx('Approve and share on wall')}</button><button class="gold" data-a="okPrivate" data-v="${r.id}">${tx('Approve, keep proof private')}</button><button class="ghost" data-a="noRun" data-v="${r.id}">${tx('Send back')}</button>`)).join('')||empty('Nothing waiting.'));
+ }
+ if(tab==='Tasks')return card(`${H('New task')}${taskForm(true)}<div style="margin-top:10px"><div class="muted">${tx('Ornaments guide')}</div>${rewardGuide()}</div>`,'gold-top')+S.tasks.filter(k=>k.ok).map(k=>card(`<div class="row"><b>${tx(k.title)}</b>${badge(k.reward)}</div><div class="muted">${tx(k.desc)} · ${k.hours}${tx('h')}</div><button class="ghost small" data-a="noTask" data-v="${k.id}">${tx('Remove')}</button>`)).join('');
+ if(tab==='People')return card(`${H('Add account')}<p class="muted">${tx('Username: 3-20 English letters, digits, _ or . · Password: 6+ characters')}</p><input id="pn" placeholder="${tx('Name')}"><input id="pu" placeholder="${tx('Username')}" dir="ltr" autocapitalize="none" autocomplete="off"><input id="pp" type="password" placeholder="${tx('Password')}" dir="ltr" autocomplete="new-password"><select id="pr"><option value="user">${tx('Scout')}</option><option value="admin">${tx('Admin (leader)')}</option></select><button data-a="addUser">${tx('Create')}</button>`)+card(S.users.map(p=>`<div class="row line"><span><b>${tx(p.name)}</b> <bdi>@${esc(p.u)}</bdi> · ${tx(p.role)}</span>${p.role==='user'?au(p.bal):''}</div>`).join(''));
+ if(tab==='Rewards')return card(`${H('Ornament values')}${S.rewards.map(r=>`<label>${r.icon} ${tx(r.name)} ✧<input type="number" min="1" id="v${r.id}" value="${r.pts}"></label>`).join('')}<button data-a="saveRew">${tx('Save')}</button><p class="muted">${tx('Tasks already offered use the new value when paid.')}</p>`);
+ return card(`<h3>🏆 ${tx('Ranking')}</h3>${players().sort((a,b)=>b.bal-a.bal).map((p,i)=>`<div class="rank-row ${i<3?'top'+(i+1):''}"><span class="rank-left"><span class="rank-pos">${['🥇','🥈','🥉'][i]||i+1}</span><b>${tx(p.name)}</b></span><b>${au(p.bal)}</b></div>`).join('')}`,'wide gold-top');
+}
+const rewOpts=v=>opts(S.rewards.map(r=>({id:r.id,label:`${r.icon} ${t(r.name)} · ${au(r.pts)}`})),v);
+const taskForm=full=>`<input id="tt" maxlength="60" placeholder="${tx('Task title')}"><textarea id="td" placeholder="${tx('What should they do?')}"></textarea>${full?`<label>${tx('Reward')}<select id="tr">${rewOpts('tree')}</select></label><label>${tx('Time limit (hours)')}<input id="th" type="number" min="1" value="24"></label>`:''}<button data-a="addTask">${tx(full?'Add task':'Send for approval')}</button>`;
+
+
+const extOf=f=>f.type.split('/')[1].replace(/[^a-z0-9]/g,'').slice(0,5)||'bin';
+const urls=new Map();
+const media=list=>(list||[]).map(m=>m.video?`<video class="proof" controls playsinline preload="metadata" data-media="${m.id}"></video>`:`<img class="proof" alt="${tx('Proof photo')}" data-media="${m.id}">`).join('');
+async function fill(){for(const e of document.querySelectorAll('[data-media]')){const id=e.dataset.media;let c=urls.get(id);
+ if(!c||c.until<Date.now()){const {data}=await sb.storage.from('media').createSignedUrl(id,3600);if(!data)continue;c={url:data.signedUrl,until:Date.now()+3e6};urls.set(id,c)}
+ e.src=c.url}}
+const removeFiles=async list=>{if(list&&list.length)await sb.storage.from('media').remove(list.map(m=>m.id))};
+// Returns the uploaded list, or null if a file was refused.
+async function attach(input){const f=[...input.files],no=m=>(toast(m),null);
+ if(f.length>3)return no('Choose up to 3 files');
+ if(f.some(x=>!/^(image|video)\//.test(x.type)))return no('Only photos and videos, please');
+ if(f.some(x=>x.type.startsWith('video/')&&x.size>30e6))return no('Each video must be under 30 MB');
+ if(f.length)toast('One moment...');
+ const out=[];
+ try{for(const x of f){const video=x.type.startsWith('video/'),blob=video?x:await shrink(x),id=crypto.randomUUID()+'.'+(video?extOf(x):'jpg');
+  const {error}=await sb.storage.from('media').upload(id,blob,{contentType:blob.type});if(error)throw error;out.push({id,video})}}
+ catch(e){await removeFiles(out);return no('A file could not be read. Try another one.')}
+ return out}
+function shrink(file){return new Promise((ok,no)=>{const i=new Image(),url=URL.createObjectURL(file);i.onload=()=>{const k=Math.min(1,900/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(url);c.toBlob(b=>b?ok(b):no(),'image/jpeg',.7)};i.onerror=no;i.src=url})}
+
+
+async function rpc(name,args){const {error}=await sb.rpc(name,args);if(error){toast(error.message);return false}return true}
+let loading=0;
+async function refresh(){const n=++loading;const {data:{session}}=await sb.auth.getSession();
+ if(!session){S={...S,me:null};return render()}
+ const {data,error}=await sb.rpc('get_state');if(n!==loading)return;
+ if(error){toast('No connection. Try again.');return}
+ S={...data,lang:S.lang};render()}
+
+// Each action returns true when the screen should reload from the server.
+const act={
+ async login(){const u=$('lu').value.trim().toLowerCase();const {error}=await sb.auth.signInWithPassword({email:u+'@aurel.invalid',password:$('lp').value});
+  if(error){toast('Wrong username or password');return}tab='';return true},
+ async logout(){try{const reg=await navigator.serviceWorker.getRegistration(),sub=reg&&await reg.pushManager.getSubscription();if(sub){await sb.rpc('drop_push',{p_endpoint:sub.endpoint});await sub.unsubscribe()}}catch(e){}
+  await sb.auth.signOut();urls.clear();return true},
+ lang(){S.lang=S.lang==='ar'?'en':'ar';try{localStorage.setItem('aurelLang',S.lang)}catch(e){}render()},
+ tab(v){tab=v;render();return true},
+ wall(v){wall=v;render()},
+ async react(v,el){const em=el&&el.dataset.e;if(!em)return;return rpc('toggle_reaction',{run:v,p_emoji:em})},
+ togCmt(v){if(openComments.has(v))openComments.delete(v);else openComments.add(v);render();const inp=$('c'+v);if(inp)inp.focus()},
+ async addCmt(v){const inp=$('c'+v),body=(inp?inp.value:'').trim();if(!body){toast('Write a comment first');return}
+  if(!await rpc('add_comment',{run:v,p_body:body}))return;openComments.add(v);toast('Comment added!');return true},
+ delCmt:v=>rpc('delete_comment',{p_id:v}),
+ accept:v=>rpc('answer_task',{run:v,yes:true}),
+ decline:v=>rpc('answer_task',{run:v,yes:false}),
+ async submit(v){const input=$('f'+v),n=$('n'+v).value.trim();
+  if(!input.files.length&&!n){toast('Add a photo, a video or write what you did');return}
+  const m=await attach(input);if(!m)return;
+  if(!await rpc('submit_proof',{run:v,p_note:n,p_media:m})){await removeFiles(m);return}
+  toast('Sent! A leader will check it.');return true},
+ async okRun(v){return rpc('review_run',{run:v,verdict:'share'})},
+ async okPrivate(v){await removeFiles(S.runs.find(r=>r.id===v).media);return rpc('review_run',{run:v,verdict:'private'})},
+ async noRun(v){await removeFiles(S.runs.find(r=>r.id===v).media);return rpc('review_run',{run:v,verdict:'back'})},
+ async addTask(){const staff=me().role!=='user';
+  if(!await rpc('add_task',{p_title:$('tt').value,p_descr:$('td').value,p_reward:staff?$('tr').value:'tree',p_hours:staff?Math.max(1,Math.floor(+$('th').value)||24):24}))return;
+  toast(staff?'Task added':'Sent for approval');return true},
+ okTask:v=>rpc('review_task',{task:v,yes:true,p_reward:$('r'+v).value,p_hours:Math.max(1,Math.floor(+$('h'+v).value)||24)}),
+ noTask:v=>rpc('review_task',{task:v,yes:false}),
+ async gift(){const to=$('gto').value,c=$('gc').value||null,w=$('gw').value.trim(),a=Math.max(0,Math.floor(+$('ga').value||0));
+  if(!w){toast('Describe the gift');return}if(a>me().bal){toast('You do not have that many Aurels');return}
+  const m=await attach($('gf'));if(!m)return;
+  if(!await rpc('send_gift',{p_to:to,p_courier:c,p_what:w,p_amt:a,p_media:m})){await removeFiles(m);return}
+  toast('Your gift is on the sleigh');return true},
+ delivered:v=>rpc('move_gift',{gift:v}),
+ received:v=>rpc('move_gift',{gift:v}),
+ draw:()=>rpc('draw_santa'),
+ async addUser(){const name=$('pn').value.trim(),username=$('pu').value.trim().toLowerCase(),password=$('pp').value,role=$('pr').value;
+  if(!name||!/^[a-z0-9_.]{3,20}$/.test(username)||password.length<6||!['user','admin'].includes(role)){toast('Use a name, a username of 3-20 English letters or digits, and a password of 6+ characters');return}
+  toast('One moment...');
+  const {data:{session}}=await sb.auth.getSession();
+  const opts={body:{name,username,password,role}};
+  if(session?.access_token)opts.headers={Authorization:'Bearer '+session.access_token};
+  const {data,error}=await sb.functions.invoke('create-user',opts);
+  if(error){console.error('create-user:',error);toast('Account creation function is not reachable');return}
+  if(!data||data.error){toast(data?.error||'Could not create account');return}
+  toast('Account created');return true},
+ async saveRew(){for(const r of S.rewards){if(!await rpc('set_reward',{p_id:r.id,p_pts:Math.max(1,Math.floor(+$('v'+r.id).value)||r.pts)}))return}toast('Saved');return true},
+ async notify(){if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window)){toast('Notifications are not supported here. On iPhone, first add the app to the Home Screen.');return}
+  if(await Notification.requestPermission()!=='granted'){toast('Notifications were not allowed');return}
+  const reg=await navigator.serviceWorker.ready,key=Uint8Array.from(atob(C.VAPID_PUBLIC_KEY.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+  const sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
+  if(await rpc('save_push',{p_sub:sub.toJSON()}))toast('Notifications are on')}
+};
+let busy=false;
+async function run(a,v,el){if(!act[a]||busy)return;busy=true;try{if(await act[a](v,el))await refresh()}catch(e){console.error(e);toast('No connection. Try again.')}finally{busy=false}}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b)run(b.dataset.a,b.dataset.v,b)});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.target.id==='lp'||e.target.id==='lu'))run('login');else if(e.key==='Enter'&&e.target.dataset.cmtRun)run('addCmt',e.target.dataset.cmtRun)});
+let lastExpiry=0;
+setInterval(()=>{document.querySelectorAll('[data-due]').forEach(e=>{e.textContent=left(+e.dataset.due);if(+e.dataset.due<Date.now()&&+e.dataset.due>lastExpiry){lastExpiry=+e.dataset.due;refresh()}});document.querySelectorAll('[data-bar]').forEach(e=>{const due=+e.dataset.bar,tot=Math.max(1,(+e.dataset.hours||24)*3600000);e.style.width=Math.max(0,Math.min(100,Math.round(((due-Date.now())/tot)*100)))+'%'})},1000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.me&&!busy&&!document.querySelector('input:focus,textarea:focus,select:focus')&&![...document.querySelectorAll('input[type=file]')].some(i=>i.files.length)&&![...document.querySelectorAll('textarea')].some(i=>i.value))refresh()});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+const L=$('lights');for(let i=0;i<18;i++){const b=document.createElement('i');b.style.background=['#e5484d','#e9b949','#4cc38a','#5eb1ef'][i%4];b.style.animationDelay=i%3*.4+'s';L.append(b)}
+for(let i=0;i<30;i++){const f=document.createElement('span');f.className='flake';f.textContent='❄';f.style.cssText=`left:${Math.random()*100}vw;font-size:${8+Math.random()*12}px;animation-duration:${8+Math.random()*12}s;animation-delay:-${Math.random()*20}s`;document.body.append(f)}
+render();refresh();

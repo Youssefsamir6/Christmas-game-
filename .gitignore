@@ -1,0 +1,19 @@
+node_modules/
+.env
+.env.*
+!.env.example
+
+# Secrets and private keys
+*.pem
+*.key
+*private*
+service-role*
+keys.txt
+
+# Dependencies and build output
+.DS_Store
+
+supabase/.temp/
+
+# Local credentials file
+keys.html

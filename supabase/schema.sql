@@ -1,0 +1,221 @@
+-- Aurel Quest database. Paste into Supabase > SQL Editor and run once.
+create table profiles(id uuid primary key references auth.users on delete cascade, username text unique not null, name text not null,
+  role text not null check (role in ('creator','admin','user')), bal int not null default 50 check (bal>=0), santa uuid references profiles on delete set null);
+create table rewards(id text primary key, icon text not null, name text not null, pts int not null check (pts>0), sort int not null);
+create table tasks(id uuid primary key default gen_random_uuid(), title text not null, descr text not null, reward text not null references rewards,
+  hours int not null default 24 check (hours between 1 and 720), ok boolean not null default false, removed boolean not null default false, by_user uuid references profiles on delete set null);
+create table runs(id uuid primary key default gen_random_uuid(), uid uuid not null references profiles on delete cascade, task_id uuid not null references tasks,
+  title text not null, descr text not null, rid text not null references rewards, hours int not null, status text not null default 'offered',
+  day date not null, due timestamptz, back boolean not null default false, note text, media jsonb not null default '[]', share boolean not null default false,
+  done_at timestamptz, unique(uid,day));
+create table gifts(id uuid primary key default gen_random_uuid(), from_id uuid not null references profiles on delete cascade, to_id uuid not null references profiles on delete cascade,
+  courier uuid not null references profiles on delete cascade, what text not null, amt int not null default 0 check (amt>=0), media jsonb not null default '[]',
+  status text not null default 'courier', created timestamptz not null default now());
+create table push_subs(endpoint text primary key, uid uuid not null references profiles on delete cascade, sub jsonb not null);
+create table reactions(run_id uuid not null references runs on delete cascade, uid uuid not null references profiles on delete cascade,
+  emoji text not null check (emoji in ('🎄','❤️','🔥','👏','⭐','😂')), created timestamptz not null default now(), primary key(run_id,uid,emoji));
+create table comments(id uuid primary key default gen_random_uuid(), run_id uuid not null references runs on delete cascade, uid uuid not null references profiles on delete cascade,
+  body text not null check (length(trim(body)) between 1 and 300), created timestamptz not null default now());
+
+-- No policies: the app can only reach the tables through the functions below.
+alter table profiles enable row level security; alter table rewards enable row level security; alter table tasks enable row level security;
+alter table runs enable row level security; alter table gifts enable row level security; alter table push_subs enable row level security;
+alter table reactions enable row level security; alter table comments enable row level security;
+
+insert into rewards values ('tree','🎄','Christmas Tree',10,1),('deer','🦌','Reindeer',20,2),('santa','🎅','Santa',35,3),('star','🌟','Golden Star',50,4);
+insert into tasks(title,descr,reward,hours,ok) values
+ ('Photo with a Christmas tree','Find a decorated tree and take a photo with it.','tree',24,true),
+ ('Kindness mission','Help someone at home without being asked, then tell us what you did.','deer',24,true),
+ ('Make a card','Make a Christmas card by hand and photograph it.','santa',48,true),
+ ('Meeting-place photo','Take a photo at the scout meeting place with your scarf on.','deer',48,true),
+ ('Carol time','Sing a Christmas carol with your family and share a photo or note.','tree',12,true);
+
+create function my_role() returns text language sql stable security definer set search_path=public as $$ select role from profiles where id=auth.uid() $$;
+create function need(variadic roles text[]) returns void language plpgsql stable security definer set search_path=public as $$
+begin if my_role() is null or not my_role()=any(roles) then raise exception 'Not allowed'; end if; end $$;
+create function cairo_today() returns date language sql stable as $$ select (now() at time zone 'Africa/Cairo')::date $$;
+
+create function offer_task(p uuid) returns boolean language plpgsql security definer set search_path=public as $$
+declare t tasks;
+begin
+  if exists(select 1 from runs where uid=p and day=cairo_today()) then return false; end if;
+  select * into t from tasks k where k.ok and not k.removed and not exists(select 1 from runs r where r.uid=p and r.task_id=k.id and r.status in ('offered','active','submitted','done'))
+    order by random() limit 1;
+  if t.id is null then return false; end if;
+  insert into runs(uid,task_id,title,descr,rid,hours,day) values(p,t.id,t.title,t.descr,t.reward,t.hours,cairo_today()) on conflict do nothing;
+  return found;
+end $$;
+
+-- Used by the daily GitHub Action only.
+create function assign_daily() returns setof uuid language sql security definer set search_path=public as $$
+  select id from profiles where role='user' and offer_task(id) $$;
+
+create function get_state() returns jsonb language plpgsql security definer set search_path=public as $$
+declare me profiles; staff boolean;
+begin
+  perform need('user','admin','creator');
+  select * into me from profiles where id=auth.uid(); staff := me.role<>'user';
+  update runs set status='expired' where status='active' and due<now();
+  if not staff then perform offer_task(me.id); end if;
+  return jsonb_build_object('me',me.id,'today',cairo_today(),
+   'users',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'u',case when me.role='creator' or id=me.id then username end,'name',name,'role',role,'bal',case when staff or id=me.id or role='user' then bal end)),'[]') from profiles),
+   'rewards',(select jsonb_agg(jsonb_build_object('id',id,'icon',icon,'name',name,'pts',pts) order by sort) from rewards),
+   'tasks',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'title',title,'desc',descr,'reward',reward,'hours',hours,'ok',ok,'by',by_user)),'[]')
+            from tasks where not removed and (staff or by_user=me.id)),
+   'runs',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'uid',uid,'title',title,'desc',descr,'rid',rid,'hours',hours,'status',status,'day',day,
+             'due',(extract(epoch from due)*1000)::bigint,'back',back,'share',share,'doneAt',(extract(epoch from done_at)*1000)::bigint,
+             'note',case when uid=me.id or share or (staff and status='submitted') then note end,
+             'media',case when uid=me.id or share or (staff and status='submitted') then media else '[]' end) order by day),'[]')
+           from runs where uid=me.id or status='done' or (staff and status='submitted')),
+   'santa',(select coalesce(jsonb_object_agg(id,santa),'{}') from profiles where santa is not null and (id=me.id or me.role='creator')),
+   'gifts',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'to',to_id,'courier',courier,'what',what,'status',status,
+             'from',case when me.role='creator' or from_id=me.id then from_id end,
+             'amt',case when me.role='creator' or from_id=me.id or (to_id=me.id and status<>'courier') then amt else 0 end,
+             'media',case when me.role='creator' or from_id=me.id or (to_id=me.id and status<>'courier') then media else '[]' end) order by created),'[]')
+           from gifts where me.role='creator' or from_id=me.id or courier=me.id or (to_id=me.id and status<>'courier')),
+   'reactions',(select coalesce(jsonb_agg(jsonb_build_object('run',run_id,'uid',uid,'emoji',emoji)),'[]')
+           from reactions x where exists(select 1 from runs r where r.id=x.run_id and r.status='done')),
+   'comments',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'run',run_id,'uid',uid,'body',body,'at',(extract(epoch from created)*1000)::bigint) order by created),'[]')
+           from comments c where exists(select 1 from runs r where r.id=c.run_id and r.status='done')));
+end $$;
+
+-- Accept only files that the caller uploaded.
+create function check_media(m jsonb) returns jsonb language plpgsql stable security definer set search_path=public as $$
+begin
+  if m is null or jsonb_typeof(m)<>'array' or jsonb_array_length(m)>3 then raise exception 'Choose up to 3 files'; end if;
+  if exists(select 1 from jsonb_array_elements(m) e where not exists(select 1 from storage.objects o where o.bucket_id='media' and o.name=e->>'id' and o.owner_id=auth.uid()::text))
+    then raise exception 'Not allowed'; end if;
+  return m;
+end $$;
+
+create function answer_task(run uuid, yes boolean) returns void language plpgsql security definer set search_path=public as $$
+begin
+  perform need('user');
+  update runs set status=case when yes then 'active' else 'declined' end, due=case when yes then now()+make_interval(hours=>hours) end
+   where id=run and uid=auth.uid() and status='offered';
+end $$;
+create function submit_proof(run uuid, p_note text, p_media jsonb) returns void language plpgsql security definer set search_path=public as $$
+begin
+  perform need('user');
+  if coalesce(trim(p_note),'')='' and p_media='[]' then raise exception 'Add a photo, a video or write what you did'; end if;
+  update runs set status='submitted', note=left(p_note,1000), media=check_media(p_media) where id=run and uid=auth.uid() and status='active' and due>=now();
+  if not found then raise exception 'Time ran out'; end if;
+end $$;
+create function review_run(run uuid, verdict text) returns void language plpgsql security definer set search_path=public as $$
+declare r runs;
+begin
+  perform need('admin','creator');
+  select * into r from runs where id=run and status='submitted' for update;
+  if r.id is null then return; end if;
+  if verdict='back' then
+    update runs set status='active', back=true, media='[]', note=null, due=greatest(due,now()+interval '1 hour') where id=run;
+  elsif verdict in ('share','private') then
+    update runs set status='done', done_at=now(), share=(verdict='share'),
+      media=case when verdict='share' then media else '[]' end, note=case when verdict='share' then note end where id=run;
+    update profiles set bal=bal+(select pts from rewards where id=r.rid) where id=r.uid;
+  end if;
+end $$;
+create function add_task(p_title text, p_descr text, p_reward text, p_hours int) returns void language plpgsql security definer set search_path=public as $$
+declare staff boolean;
+begin
+  perform need('user','admin','creator'); staff := my_role()<>'user';
+  if trim(p_title)='' or trim(p_descr)='' then raise exception 'Fill in the title and description'; end if;
+  insert into tasks(title,descr,reward,hours,ok,by_user) values(left(trim(p_title),60),left(trim(p_descr),500),
+    case when staff then p_reward else 'tree' end, case when staff then p_hours else 24 end, staff, auth.uid());
+end $$;
+create function review_task(task uuid, yes boolean, p_reward text default null, p_hours int default null) returns void language plpgsql security definer set search_path=public as $$
+begin
+  perform need('admin','creator');
+  if yes then update tasks set ok=true, reward=coalesce(p_reward,reward), hours=coalesce(p_hours,hours) where id=task;
+  else update tasks set removed=true where id=task; end if;
+end $$;
+create function set_reward(p_id text, p_pts int) returns void language plpgsql security definer set search_path=public as $$
+begin perform need('admin','creator'); update rewards set pts=p_pts where id=p_id; end $$;
+
+create function send_gift(p_to uuid, p_courier uuid, p_what text, p_amt int, p_media jsonb) returns void language plpgsql security definer set search_path=public as $$
+declare c uuid := p_courier;
+begin
+  perform need('user');
+  if trim(p_what)='' then raise exception 'Describe the gift'; end if;
+  if p_to=auth.uid() or not exists(select 1 from profiles where id=p_to and role='user') then raise exception 'Not allowed'; end if;
+  if c is null then select id into c from profiles where role='user' and id not in (auth.uid(),p_to) order by random() limit 1; end if;
+  if c is null or c in (auth.uid(),p_to) or not exists(select 1 from profiles where id=c and role='user') then raise exception 'Pick a different scout to deliver it'; end if;
+  update profiles set bal=bal-p_amt where id=auth.uid() and p_amt>=0 and bal>=p_amt;
+  if not found then raise exception 'You do not have that many Aurels'; end if;
+  insert into gifts(from_id,to_id,courier,what,amt,media) values(auth.uid(),p_to,c,left(trim(p_what),100),p_amt,check_media(p_media));
+  -- Remove the uploader from gift files so they cannot reveal the sender.
+  update storage.objects set owner=null, owner_id=null where bucket_id='media' and name in (select e->>'id' from jsonb_array_elements(p_media) e);
+end $$;
+create function move_gift(gift uuid) returns void language plpgsql security definer set search_path=public as $$
+declare g gifts;
+begin
+  perform need('user');
+  select * into g from gifts where id=gift for update;
+  if g.status='courier' and g.courier=auth.uid() then update gifts set status='delivered' where id=gift;
+  elsif g.status='delivered' and g.to_id=auth.uid() then
+    update gifts set status='received' where id=gift;
+    update profiles set bal=bal+g.amt where id=g.to_id;
+    update profiles set bal=bal+10 where id=g.courier;
+  end if;
+end $$;
+create function draw_santa() returns void language plpgsql security definer set search_path=public as $$
+declare ids uuid[]; n int;
+begin
+  perform need('creator');
+  select array_agg(id order by random()) into ids from profiles where role='user';
+  n := coalesce(array_length(ids,1),0);
+  if n<2 then raise exception 'You need at least 2 scouts'; end if;
+  for i in 1..n loop update profiles set santa=ids[i % n + 1] where id=ids[i]; end loop;
+end $$;
+create function save_push(p_sub jsonb) returns void language plpgsql security definer set search_path=public as $$
+begin
+  perform need('user');
+  insert into push_subs values(p_sub->>'endpoint',auth.uid(),p_sub) on conflict(endpoint) do update set uid=excluded.uid, sub=excluded.sub;
+end $$;
+create function drop_push(p_endpoint text) returns void language sql security definer set search_path=public as $$
+  delete from push_subs where endpoint=p_endpoint and uid=auth.uid() $$;
+
+create function toggle_reaction(run uuid, p_emoji text) returns void language plpgsql security definer set search_path=public as $$
+begin
+  perform need('user','admin','creator');
+  if not exists(select 1 from runs where id=run and status='done') then raise exception 'Not allowed'; end if;
+  if p_emoji not in ('🎄','❤️','🔥','👏','⭐','😂') then raise exception 'Not allowed'; end if;
+  if exists(select 1 from reactions where run_id=run and uid=auth.uid() and emoji=p_emoji) then
+    delete from reactions where run_id=run and uid=auth.uid() and emoji=p_emoji;
+  else
+    insert into reactions(run_id,uid,emoji) values(run,auth.uid(),p_emoji);
+  end if;
+end $$;
+
+create function add_comment(run uuid, p_body text) returns void language plpgsql security definer set search_path=public as $$
+declare txt text := left(trim(coalesce(p_body,'')),300);
+begin
+  perform need('user','admin','creator');
+  if txt='' then raise exception 'Write a comment first'; end if;
+  if not exists(select 1 from runs where id=run and status='done') then raise exception 'Not allowed'; end if;
+  insert into comments(run_id,uid,body) values(run,auth.uid(),txt);
+end $$;
+
+create function delete_comment(p_id uuid) returns void language plpgsql security definer set search_path=public as $$
+begin
+  perform need('user','admin','creator');
+  delete from comments where id=p_id and (uid=auth.uid() or my_role() in ('admin','creator'));
+end $$;
+
+-- Lock down: signed-in users call the app functions; only the server key runs the daily job.
+revoke execute on all functions in schema public from public, anon, authenticated;
+grant execute on function get_state(), answer_task(uuid,boolean), submit_proof(uuid,text,jsonb), review_run(uuid,text), add_task(text,text,text,int),
+  review_task(uuid,boolean,text,int), set_reward(text,int), send_gift(uuid,uuid,text,int,jsonb), move_gift(uuid), draw_santa(), save_push(jsonb), drop_push(text),
+  toggle_reaction(uuid,text), add_comment(uuid,text), delete_comment(uuid) to authenticated;
+grant execute on function assign_daily() to service_role;
+
+-- Private file storage.
+insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types) values('media','media',false,31457280,array['image/*','video/*']);
+create function can_see(path text) returns boolean language sql stable security definer set search_path=public as $$
+  select my_role()='creator'
+  or exists(select 1 from runs r, jsonb_array_elements(r.media) e where e->>'id'=path and (r.uid=auth.uid() or r.share or my_role()='admin'))
+  or exists(select 1 from gifts g, jsonb_array_elements(g.media) e where e->>'id'=path and (g.from_id=auth.uid() or (g.to_id=auth.uid() and g.status<>'courier'))) $$;
+grant execute on function can_see(text), my_role() to authenticated;
+create policy media_add on storage.objects for insert to authenticated with check (bucket_id='media' and my_role() is not null);
+create policy media_read on storage.objects for select to authenticated using (bucket_id='media' and (owner_id=auth.uid()::text or can_see(name)));
+create policy media_del on storage.objects for delete to authenticated using (bucket_id='media' and (owner_id=auth.uid()::text or my_role() in ('admin','creator')));
