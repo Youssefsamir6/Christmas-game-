@@ -3,11 +3,13 @@ create table profiles(id uuid primary key references auth.users on delete cascad
   role text not null check (role in ('creator','admin','user')), bal int not null default 50 check (bal>=0), santa uuid references profiles on delete set null);
 create table rewards(id text primary key, icon text not null, name text not null, pts int not null check (pts>0), sort int not null);
 create table tasks(id uuid primary key default gen_random_uuid(), title text not null, descr text not null, reward text not null references rewards,
-  hours int not null default 24 check (hours between 1 and 720), ok boolean not null default false, removed boolean not null default false, by_user uuid references profiles on delete set null);
+  hours int not null default 24 check (hours between 1 and 720), ok boolean not null default false, removed boolean not null default false,
+  by_user uuid references profiles on delete set null, for_user uuid references profiles on delete set null);
 create table runs(id uuid primary key default gen_random_uuid(), uid uuid not null references profiles on delete cascade, task_id uuid not null references tasks,
   title text not null, descr text not null, rid text not null references rewards, hours int not null, status text not null default 'offered',
   day date not null, due timestamptz, back boolean not null default false, note text, media jsonb not null default '[]', share boolean not null default false,
-  done_at timestamptz, unique(uid,day));
+  done_at timestamptz, source text not null default 'daily' check (source in ('daily','direct')), from_uid uuid references profiles on delete set null);
+create unique index runs_daily_uid_day on runs(uid,day) where source='daily';
 create table gifts(id uuid primary key default gen_random_uuid(), from_id uuid not null references profiles on delete cascade, to_id uuid not null references profiles on delete cascade,
   courier uuid not null references profiles on delete cascade, what text not null, amt int not null default 0 check (amt>=0), media jsonb not null default '[]',
   status text not null default 'courier', created timestamptz not null default now());
@@ -38,11 +40,11 @@ create function cairo_today() returns date language sql stable as $$ select (now
 create function offer_task(p uuid) returns boolean language plpgsql security definer set search_path=public as $$
 declare t tasks;
 begin
-  if exists(select 1 from runs where uid=p and day=cairo_today()) then return false; end if;
-  select * into t from tasks k where k.ok and not k.removed and not exists(select 1 from runs r where r.uid=p and r.task_id=k.id and r.status in ('offered','active','submitted','done'))
+  if exists(select 1 from runs where uid=p and day=cairo_today() and source='daily') then return false; end if;
+  select * into t from tasks k where k.ok and not k.removed and k.for_user is null and not exists(select 1 from runs r where r.uid=p and r.task_id=k.id and r.status in ('offered','active','submitted','done'))
     order by random() limit 1;
   if t.id is null then return false; end if;
-  insert into runs(uid,task_id,title,descr,rid,hours,day) values(p,t.id,t.title,t.descr,t.reward,t.hours,cairo_today()) on conflict do nothing;
+  insert into runs(uid,task_id,title,descr,rid,hours,day,source) values(p,t.id,t.title,t.descr,t.reward,t.hours,cairo_today(),'daily') on conflict do nothing;
   return found;
 end $$;
 
@@ -60,10 +62,11 @@ begin
   return jsonb_build_object('me',me.id,'today',cairo_today(),
    'users',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'u',case when me.role='creator' or id=me.id then username end,'name',name,'role',role,'bal',case when staff or id=me.id or role='user' then bal end)),'[]') from profiles),
    'rewards',(select jsonb_agg(jsonb_build_object('id',id,'icon',icon,'name',name,'pts',pts) order by sort) from rewards),
-   'tasks',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'title',title,'desc',descr,'reward',reward,'hours',hours,'ok',ok,'by',by_user)),'[]')
+   'tasks',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'title',title,'desc',descr,'reward',reward,'hours',hours,'ok',ok,'by',by_user,'forUser',for_user)),'[]')
             from tasks where not removed and (staff or by_user=me.id)),
    'runs',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'uid',uid,'title',title,'desc',descr,'rid',rid,'hours',hours,'status',status,'day',day,
              'due',(extract(epoch from due)*1000)::bigint,'back',back,'share',share,'doneAt',(extract(epoch from done_at)*1000)::bigint,
+             'source',source,'from',from_uid,
              'note',case when uid=me.id or share or (staff and status='submitted') then note end,
              'media',case when uid=me.id or share or (staff and status='submitted') then media else '[]' end) order by day),'[]')
            from runs where uid=me.id or status='done' or (staff and status='submitted')),
@@ -115,18 +118,38 @@ begin
     update profiles set bal=bal+(select pts from rewards where id=r.rid) where id=r.uid;
   end if;
 end $$;
-create function add_task(p_title text, p_descr text, p_reward text, p_hours int) returns void language plpgsql security definer set search_path=public as $$
-declare staff boolean;
+create function add_task(p_title text, p_descr text, p_reward text, p_hours int, p_to uuid default null, p_all boolean default false) returns void language plpgsql security definer set search_path=public as $$
+declare staff boolean; tid uuid; t_reward text; t_hours int;
 begin
   perform need('user','admin','creator'); staff := my_role()<>'user';
   if trim(p_title)='' or trim(p_descr)='' then raise exception 'Fill in the title and description'; end if;
-  insert into tasks(title,descr,reward,hours,ok,by_user) values(left(trim(p_title),60),left(trim(p_descr),500),
-    case when staff then p_reward else 'tree' end, case when staff then p_hours else 24 end, staff, auth.uid());
+  if p_to is not null then
+    if p_to=auth.uid() or not exists(select 1 from profiles where id=p_to and role='user') then raise exception 'Pick a valid scout'; end if;
+  end if;
+  t_reward := case when staff then p_reward else 'tree' end;
+  t_hours := case when staff then greatest(1,least(720,coalesce(p_hours,24))) else 24 end;
+  insert into tasks(title,descr,reward,hours,ok,by_user,for_user)
+    values(left(trim(p_title),60),left(trim(p_descr),500),t_reward,t_hours,staff,auth.uid(),case when p_all then null else p_to end)
+    returning id into tid;
+  if staff and p_all then
+    insert into runs(uid,task_id,title,descr,rid,hours,day,source,from_uid)
+      select id,tid,left(trim(p_title),60),left(trim(p_descr),500),t_reward,t_hours,cairo_today(),'direct',auth.uid()
+      from profiles where role='user';
+  elsif staff and p_to is not null then
+    insert into runs(uid,task_id,title,descr,rid,hours,day,source,from_uid)
+      values(p_to,tid,left(trim(p_title),60),left(trim(p_descr),500),t_reward,t_hours,cairo_today(),'direct',auth.uid());
+  end if;
 end $$;
 create function review_task(task uuid, yes boolean, p_reward text default null, p_hours int default null) returns void language plpgsql security definer set search_path=public as $$
+declare t tasks;
 begin
   perform need('admin','creator');
-  if yes then update tasks set ok=true, reward=coalesce(p_reward,reward), hours=coalesce(p_hours,hours) where id=task;
+  if yes then
+    update tasks set ok=true, reward=coalesce(p_reward,reward), hours=coalesce(p_hours,hours) where id=task returning * into t;
+    if t.id is not null and t.for_user is not null then
+      insert into runs(uid,task_id,title,descr,rid,hours,day,source,from_uid)
+        values(t.for_user,t.id,t.title,t.descr,t.reward,t.hours,cairo_today(),'direct',t.by_user);
+    end if;
   else update tasks set removed=true where id=task; end if;
 end $$;
 create function set_reward(p_id text, p_pts int) returns void language plpgsql security definer set search_path=public as $$
@@ -204,7 +227,7 @@ end $$;
 
 -- Lock down: signed-in users call the app functions; only the server key runs the daily job.
 revoke execute on all functions in schema public from public, anon, authenticated;
-grant execute on function get_state(), answer_task(uuid,boolean), submit_proof(uuid,text,jsonb), review_run(uuid,text), add_task(text,text,text,int),
+grant execute on function get_state(), answer_task(uuid,boolean), submit_proof(uuid,text,jsonb), review_run(uuid,text), add_task(text,text,text,int,uuid,boolean),
   review_task(uuid,boolean,text,int), set_reward(text,int), send_gift(uuid,uuid,text,int,jsonb), move_gift(uuid), draw_santa(), save_push(jsonb), drop_push(text),
   toggle_reaction(uuid,text), add_comment(uuid,text), delete_comment(uuid) to authenticated;
 grant execute on function assign_daily() to service_role;

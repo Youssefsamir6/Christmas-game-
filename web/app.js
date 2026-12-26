@@ -63,7 +63,15 @@ Object.assign(AR, {
   "Username: 3-20 English letters, digits, _ or . · Password: 6+ characters": "اسم المستخدم: 3-20 حرف/رقم إنجليزي أو _ أو . · كلمة المرور: 6 حروف على الأقل",
   "Could not create account": "مقدرناش نعمل الحساب",
   "Server is missing Supabase configuration": "إعدادات Supabase ناقصة على السيرفر",
-  "Account creation function is not reachable": "دالة إنشاء الحساب مش شغالة أو لسه ما اترفعتش"
+  "Account creation function is not reachable": "دالة إنشاء الحساب مش شغالة أو لسه ما اترفعتش",
+  "Send to": "إرسال إلى",
+  "Daily random pool": "مهام يومية عشوائية",
+  "All scouts (send now)": "كل الكشافة (إرسال الآن)",
+  "For scout": "إلى كشاف",
+  "From": "من",
+  "Direct task": "مهمة مباشرة",
+  "Task sent!": "تم إرسال المهمة!",
+  "Pick a valid scout": "اختار كشاف صحيح"
 });
 const ICON = { Wall: '🔥', Today: '📬', 'My tasks': '🎄', Gifts: '🎁', Suggest: '💡', Ranking: '🏆', Approve: '✅', Tasks: '📋', People: '👥', Rewards: '⭐' };
 
@@ -96,7 +104,8 @@ const opts = (l, v) => l.map(x => `<option value="${x.id}" ${x.id === v ? 'selec
 const timePct = r => { const total = Math.max(1, (r.hours || 24) * 3600000); return Math.max(0, Math.min(100, Math.round(((r.due - Date.now()) / total) * 100))) };
 function runCard(r) {
   const st = { offered: ['📬', 'Waiting for your answer'], active: ['⏳', 'In progress'], submitted: ['👀', 'Waiting for approval'], done: ['✅', 'Completed'], declined: ['✖️', 'Declined'], expired: ['⌛', 'Time ran out'] }[r.status];
-  let h = `<div class="row"><h3>${tx(r.title)}</h3>${badge(r.rid)}</div><p>${tx(r.desc)}</p><div class="status-pill ${r.status}">${st[0]} ${tx(st[1])} · ${tx('time limit')} ${r.hours}${tx('h')}</div>`;
+  const fromBadge = r.source === 'direct' && r.from ? `<div class="muted" style="margin-top:4px">🎯 ${tx('Direct task')} · ${tx('From')} <b>${tx(user(r.from).name)}</b></div>` : '';
+  let h = `<div class="row"><h3>${tx(r.title)}</h3>${badge(r.rid)}</div>${fromBadge}<p>${tx(r.desc)}</p><div class="status-pill ${r.status}">${st[0]} ${tx(st[1])} · ${tx('time limit')} ${r.hours}${tx('h')}</div>`;
   if (r.status === 'offered') h += `<div><button class="alt" data-a="accept" data-v="${r.id}">${tx('Accept')}</button><button class="ghost" data-a="decline" data-v="${r.id}">${tx('Decline')}</button></div>`;
   if (r.status === 'active') h += `<div class="time-box"><div class="time"><span>⏱ <span data-due="${r.due}">${left(r.due)}</span></span><span>${tx('left')}</span></div><div class="time-bar"><i data-bar="${r.due}" data-hours="${r.hours || 24}" style="width:${timePct(r)}%"></i></div></div>${r.back ? `<p><b>${tx('Sent back: please try again.')}</b></p>` : ''}
   <label>${tx('Photos or videos (up to 3)')} <input type="file" accept="image/*,video/*" multiple id="f${r.id}"></label><textarea id="n${r.id}" placeholder="${tx('Or write what you did')}"></textarea><button class="alt" data-a="submit" data-v="${r.id}">${tx('Send proof')}</button>`;
@@ -144,7 +153,7 @@ function view(u) {
     const filter = u.role === 'user' ? `<div class="feed-filters">${[['all', 'Everyone'], ['mine', 'Mine']].map(([v, k]) => `<button class="${wall === v ? 'gold' : 'ghost'}" data-a="wall" data-v="${v}">${tx(k)}</button>`).join('')}</div>` : '';
     return `<div class="feed-wrap"><div class="feed-head"><h2 style="margin:0">🔥 ${tx('FYP')}</h2>${filter}</div>${done.map(r => postCard(r, u)).join('') || card(tx('No completed tasks yet.'))}</div>`;
   }
-  if (tab === 'Suggest') return card(`${H('Suggest a task')}<p class="muted">${tx('A leader or the creator must approve it first.')}</p>${taskForm(false)}`) + S.tasks.filter(k => k.by === u.id).map(k => card(`<b>${tx(k.title)}</b><div class="muted">${k.ok ? '✅ ' + tx('Approved') : '⏳ ' + tx('Waiting for approval')}</div>`)).join('');
+  if (tab === 'Suggest') return card(`${H('Suggest a task')}<p class="muted">${tx('A leader or the creator must approve it first.')}</p>${taskForm(false)}`) + S.tasks.filter(k => k.by === u.id).map(k => card(`<b>${tx(k.title)}</b>${k.forUser ? ` · <span class="muted">${tx('For scout')}: <b>${tx(user(k.forUser).name)}</b></span>` : ''}<div class="muted">${k.ok ? '✅ ' + tx('Approved') : '⏳ ' + tx('Waiting for approval')}</div>`)).join('');
   if (tab === 'Gifts' && u.role === 'user') {
     const others = players().filter(p => p.id !== u.id);
     let h = card(`<h3>🎁 ${tx('Send a secret gift')}</h3><p class="muted">${tx('Another scout delivers it. Only the creator can see who sent it.')}</p>
@@ -158,16 +167,20 @@ function view(u) {
   if (tab === 'Gifts') return card(`${H('Secret Santa draw')}<p class="muted">${tx('Gives every scout one other scout to surprise.')}</p><button data-a="draw">${tx('Draw names')}</button>${Object.entries(S.santa).map(([a, b]) => `<div class="line">${tx(user(a).name)} 🎁 ${tx(user(b).name)}</div>`).join('')}`) + (S.gifts.map(g => card(`${nm(g.from)} ${tx('to')} ${nm(g.to)} ${tx('via')} ${nm(g.courier)}<div>${esc(g.what)} · ${au(g.amt)}</div>${media(g.media)}<div class="muted">${tx({ courier: 'On the sleigh', delivered: 'Delivered, waiting for confirmation', received: 'Received' }[g.status])}</div>`)).join('') || card(tx('No gifts sent yet.')));
   if (tab === 'Approve') {
     const p = S.tasks.filter(k => !k.ok), s = S.runs.filter(r => r.status === 'submitted');
-    return sec('Suggested tasks') + (p.map(k => card(`<b>${tx(k.title)}</b> · ${tx('by')} ${tx(user(k.by).name)}<p>${tx(k.desc)}</p><label>${tx('Reward')}<select id="r${k.id}">${rewOpts(k.reward)}</select></label><label>${tx('Hours')}<input id="h${k.id}" type="number" min="1" value="${k.hours}"></label><button class="alt" data-a="okTask" data-v="${k.id}">${tx('Approve')}</button><button class="ghost" data-a="noTask" data-v="${k.id}">${tx('Reject')}</button>`)).join('') || empty('Nothing waiting.')) +
+    return sec('Suggested tasks') + (p.map(k => card(`<b>${tx(k.title)}</b> · ${tx('by')} ${tx(user(k.by).name)}${k.forUser ? ` · 🎯 ${tx('Send to')} <b>${tx(user(k.forUser).name)}</b>` : ''}<p>${tx(k.desc)}</p><label>${tx('Reward')}<select id="r${k.id}">${rewOpts(k.reward)}</select></label><label>${tx('Hours')}<input id="h${k.id}" type="number" min="1" value="${k.hours}"></label><button class="alt" data-a="okTask" data-v="${k.id}">${tx('Approve')}</button><button class="ghost" data-a="noTask" data-v="${k.id}">${tx('Reject')}</button>`)).join('') || empty('Nothing waiting.')) +
       sec('Proof to check') + (s.map(r => card(`<div class="row"><b>${tx(user(r.uid).name)}: ${tx(r.title)}</b>${badge(r.rid)}</div><p>${esc(r.note)}</p>${r.img ? `<img class="proof" alt="${tx('Proof photo')}" src="${esc(r.img)}">` : ''}${media(r.media)}<br><button class="alt" data-a="okRun" data-v="${r.id}">${tx('Approve and share on wall')}</button><button class="gold" data-a="okPrivate" data-v="${r.id}">${tx('Approve, keep proof private')}</button><button class="ghost" data-a="noRun" data-v="${r.id}">${tx('Send back')}</button>`)).join('') || empty('Nothing waiting.'));
   }
-  if (tab === 'Tasks') return card(`${H('New task')}${taskForm(true)}<div style="margin-top:10px"><div class="muted">${tx('Ornaments guide')}</div>${rewardGuide()}</div>`, 'gold-top') + S.tasks.filter(k => k.ok).map(k => card(`<div class="row"><b>${tx(k.title)}</b>${badge(k.reward)}</div><div class="muted">${tx(k.desc)} · ${k.hours}${tx('h')}</div><button class="ghost small" data-a="noTask" data-v="${k.id}">${tx('Remove')}</button>`)).join('');
+  if (tab === 'Tasks') return card(`${H('New task')}${taskForm(true)}<div style="margin-top:10px"><div class="muted">${tx('Ornaments guide')}</div>${rewardGuide()}</div>`, 'gold-top') + S.tasks.filter(k => k.ok).map(k => card(`<div class="row"><b>${tx(k.title)}</b>${badge(k.reward)}</div><div class="muted">${tx(k.desc)} · ${k.hours}${tx('h')}${k.forUser ? ` · 🎯 ${tx(user(k.forUser).name)}` : ''}</div><button class="ghost small" data-a="noTask" data-v="${k.id}">${tx('Remove')}</button>`)).join('');
   if (tab === 'People') return card(`${H('Add account')}<p class="muted">${tx('Username: 3-20 English letters, digits, _ or . · Password: 6+ characters')}</p><input id="pn" placeholder="${tx('Name')}"><input id="pu" placeholder="${tx('Username')}" dir="ltr" autocapitalize="none" autocomplete="off"><input id="pp" type="password" placeholder="${tx('Password')}" dir="ltr" autocomplete="new-password"><select id="pr"><option value="user">${tx('Scout')}</option><option value="admin">${tx('Admin (leader)')}</option></select><button data-a="addUser">${tx('Create')}</button>`) + card(S.users.map(p => `<div class="row line"><span><b>${tx(p.name)}</b> <bdi>@${esc(p.u)}</bdi> · ${tx(p.role)}</span>${p.role === 'user' ? au(p.bal) : ''}</div>`).join(''));
   if (tab === 'Rewards') return card(`${H('Ornament values')}${S.rewards.map(r => `<label>${r.icon} ${tx(r.name)} ✧<input type="number" min="1" id="v${r.id}" value="${r.pts}"></label>`).join('')}<button data-a="saveRew">${tx('Save')}</button><p class="muted">${tx('Tasks already offered use the new value when paid.')}</p>`);
   return card(`<h3>🏆 ${tx('Ranking')}</h3>${players().sort((a, b) => b.bal - a.bal).map((p, i) => `<div class="rank-row ${i < 3 ? 'top' + (i + 1) : ''}"><span class="rank-left"><span class="rank-pos">${['🥇', '🥈', '🥉'][i] || i + 1}</span><b>${tx(p.name)}</b></span><b>${au(p.bal)}</b></div>`).join('')}`, 'wide gold-top');
 }
 const rewOpts = v => opts(S.rewards.map(r => ({ id: r.id, label: `${r.icon} ${t(r.name)} · ${au(r.pts)}` })), v);
-const taskForm = full => `<input id="tt" maxlength="60" placeholder="${tx('Task title')}"><textarea id="td" placeholder="${tx('What should they do?')}"></textarea>${full ? `<label>${tx('Reward')}<select id="tr">${rewOpts('tree')}</select></label><label>${tx('Time limit (hours)')}<input id="th" type="number" min="1" value="24"></label>` : ''}<button data-a="addTask">${tx(full ? 'Add task' : 'Send for approval')}</button>`;
+const taskForm = full => {
+  const others = players().filter(p => p.id !== S.me);
+  const targetSel = `<label>${tx('Send to')}<select id="tto"><option value="">${tx('Daily random pool')}</option>${full ? `<option value="__all__">${tx('All scouts (send now)')}</option>` : ''}${opts(others)}</select></label>`;
+  return `<input id="tt" maxlength="60" placeholder="${tx('Task title')}"><textarea id="td" placeholder="${tx('What should they do?')}"></textarea>${targetSel}${full ? `<label>${tx('Reward')}<select id="tr">${rewOpts('tree')}</select></label><label>${tx('Time limit (hours)')}<input id="th" type="number" min="1" value="24"></label>` : ''}<button data-a="addTask">${tx(full ? 'Add task' : 'Send for approval')}</button>`;
+};
 
 
 const extOf = f => f.type.split('/')[1].replace(/[^a-z0-9]/g, '').slice(0, 5) || 'bin';
@@ -252,8 +265,11 @@ const act = {
   async noRun(v) { await removeFiles(S.runs.find(r => r.id === v).media); return rpc('review_run', { run: v, verdict: 'back' }) },
   async addTask() {
     const staff = me().role !== 'user';
-    if (!await rpc('add_task', { p_title: $('tt').value, p_descr: $('td').value, p_reward: staff ? $('tr').value : 'tree', p_hours: staff ? Math.max(1, Math.floor(+$('th').value) || 24) : 24 })) return;
-    toast(staff ? 'Task added' : 'Sent for approval'); return true
+    const rawTo = $('tto') ? $('tto').value : '';
+    const p_all = staff && rawTo === '__all__';
+    const p_to = rawTo && rawTo !== '__all__' ? rawTo : null;
+    if (!await rpc('add_task', { p_title: $('tt').value, p_descr: $('td').value, p_reward: staff ? $('tr').value : 'tree', p_hours: staff ? Math.max(1, Math.floor(+$('th').value) || 24) : 24, p_to, p_all })) return;
+    toast(staff ? (p_all || p_to ? 'Task sent!' : 'Task added') : 'Sent for approval'); return true
   },
   okTask: v => rpc('review_task', { task: v, yes: true, p_reward: $('r' + v).value, p_hours: Math.max(1, Math.floor(+$('h' + v).value) || 24) }),
   noTask: v => rpc('review_task', { task: v, yes: false }),
