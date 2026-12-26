@@ -61,21 +61,24 @@ Deno.serve(async (req) => {
     });
 
     let sent = 0;
+    const failed: Array<{ code?: number; message: string }> = [];
     for (const s of subs) {
       try {
         await webpush.sendNotification(s.sub, payload);
         sent++;
       } catch (err: unknown) {
-        const code = (err as { statusCode?: number })?.statusCode;
+        const e = err as { statusCode?: number; message?: string; body?: string };
+        const code = e?.statusCode;
+        failed.push({ code, message: String(e?.body || e?.message || err) });
         if (code === 404 || code === 410) {
           await db.from('push_subs').delete().eq('endpoint', s.endpoint);
         } else {
-          console.error('Chat push failed:', code);
+          console.error('Chat push failed:', code, e?.body || e?.message);
         }
       }
     }
 
-    return reply({ sent });
+    return reply({ sent, found: subs.length, failed });
   } catch (e) {
     console.error('send-chat-push error:', e);
     return reply({ sent: 0, error: 'Push failed' });

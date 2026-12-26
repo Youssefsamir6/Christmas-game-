@@ -424,7 +424,10 @@ const act = {
   async notify() {
     if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) { toast('Notifications are not supported here. On iPhone, first add the app to the Home Screen.'); return }
     if (await Notification.requestPermission() !== 'granted') { toast('Notifications were not allowed'); return }
-    const reg = await navigator.serviceWorker.ready, key = Uint8Array.from(atob(C.VAPID_PUBLIC_KEY.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+    const reg = await navigator.serviceWorker.ready;
+    const old = await reg.pushManager.getSubscription();
+    if (old) { await rpc('drop_push', { p_endpoint: old.endpoint }); await old.unsubscribe(); }
+    const key = Uint8Array.from(atob(C.VAPID_PUBLIC_KEY.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
     const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
     if (await rpc('save_push', { p_sub: sub.toJSON() })) toast('Notifications are on')
   },

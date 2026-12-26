@@ -785,12 +785,19 @@ nav em {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 2px 8px;
   font-size: 11.5px;
-  margin-bottom: 2px;
-  opacity: 0.8;
+  margin-bottom: 3px;
+  opacity: 0.85;
 }
-.msg-head b { color: var(--berry-dark); }
+.msg-head > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.msg-head b { color: var(--berry-dark); white-space: nowrap; }
 .msg.mine .msg-head b { color: var(--gold-soft); }
 .msg-body { white-space: pre-wrap; word-break: break-word; font-size: 14.5px; line-height: 1.45; }
 .msg-del {
