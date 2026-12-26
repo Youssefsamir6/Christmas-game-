@@ -14,7 +14,7 @@ const subs = waiting.length ? check(await db.from('push_subs').select('*').in('u
 let sent = 0;
 for (const s of subs) {
   try {
-    await webpush.sendNotification(s.sub, JSON.stringify({ title: '🎄 Aurel Quest', body: 'مهمة النهارده وصلت! · Your task for today is here!' }));
+    await webpush.sendNotification(s.sub, JSON.stringify({ title: '🎄 Noelverse', body: 'مهمة النهارده وصلت! · Your task for today is here!' }));
     sent++;
   } catch (err) {
     if ([404, 410].includes(err.statusCode)) await db.from('push_subs').delete().eq('endpoint', s.endpoint);

@@ -1,4 +1,4 @@
--- Aurel Quest database. Paste into Supabase > SQL Editor and run once.
+-- Noelverse database. Paste into Supabase > SQL Editor and run once.
 create table profiles(id uuid primary key references auth.users on delete cascade, username text unique not null, name text not null,
   role text not null check (role in ('creator','admin','user')), bal int not null default 0 check (bal>=0), santa uuid references profiles on delete set null,
   avatar text);

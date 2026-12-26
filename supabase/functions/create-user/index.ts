@@ -37,6 +37,27 @@ Deno.serve(async (req) => {
     const body = await req.json().catch(() => null);
     if (!body) return reply('Invalid request');
 
+    if (body.action === 'reset-password') {
+      const userId = String(body.userId ?? '').trim();
+      const newPassword = String(body.password ?? '');
+      if (!userId || newPassword.length < 6) {
+        return reply('Password must be at least 6 characters');
+      }
+      const { data: target } = await db
+        .from('profiles')
+        .select('id, role')
+        .eq('id', userId)
+        .maybeSingle();
+      if (!target || !['user', 'admin'].includes(target.role)) {
+        return reply('User not found');
+      }
+      const { error: resetErr } = await db.auth.admin.updateUserById(userId, { password: newPassword });
+      if (resetErr) {
+        return reply(resetErr.message || 'Could not reset password');
+      }
+      return reply(null);
+    }
+
     const name = String(body.name ?? '').trim();
     const username = String(body.username ?? '').trim().toLowerCase();
     const password = String(body.password ?? '');

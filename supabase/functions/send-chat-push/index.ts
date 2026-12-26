@@ -56,7 +56,7 @@ Deno.serve(async (req) => {
     if (subErr || !subs?.length) return reply({ sent: 0 });
 
     const payload = JSON.stringify({
-      title: to ? `💬 ${sender.name}` : `🎄 ${sender.name} · Aurel Quest`,
+      title: to ? `💬 ${sender.name}` : `🎄 ${sender.name} · Noelverse`,
       body: text,
     });
 

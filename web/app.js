@@ -1,4 +1,4 @@
-// Aurel Quest web app. Settings are in config.js.
+// Noelverse web app. Settings are in config.js.
 const C = window.AUREL_CONFIG;
 const sb = window.supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY);
 const $ = id => document.getElementById(id);
@@ -16,7 +16,7 @@ const badge = id => { const r = rew(id); return `<span class="pill">${r.icon} ${
 const today = () => S.today;
 const au = n => '\u2066' + n + ' ✧\u2069';
 const AR = {
-  "Aurel Quest": "مغامرة أوريل", "Scouts' Christmas adventure": "مغامرة الكريسماس للكشافة", "Scouts' Christmas adventure · demo": "مغامرة الكريسماس للكشافة",
+  "Noelverse": "نويل فيرس", "Scouts' Christmas adventure": "مغامرة الكريسماس للكشافة", "Scouts' Christmas adventure · demo": "مغامرة الكريسماس للكشافة",
   "Join the adventure": "انضم إلى المغامرة", "Username": "اسم المستخدم", "Password": "كلمة المرور", "Enter": "ادخل", "You stay logged in until you log out.": "هتفضل مسجل دخولك لحد ما تخرج.", "Demo accounts (password 1234):": "حسابات تجريبية (كلمة المرور 1234):",
   "Log out": "خروج", "creator": "المنشئ", "admin": "قائد", "user": "كشاف", "Aurels": "أوريل", "Creator": "المنشئ", "Leader Nada": "القائدة ندى", "Mina": "مينا", "Sara": "سارة", "Youssef": "يوسف",
   "Today": "اليوم", "My tasks": "مهامي", "Gifts": "الهدايا", "Suggest": "اقترح", "Ranking": "الترتيب", "Approve": "الموافقات", "Tasks": "المهام", "People": "الأعضاء", "Rewards": "المكافآت",
@@ -107,7 +107,13 @@ Object.assign(AR, {
   "Pick someone to chat with": "اختار حد تكلمه خاص",
   "No messages yet. Say hi!": "مفيش رسائل لسه. ابعت سلام!",
   "Write a message...": "اكتب رسالة...",
-  "Write a message first": "اكتب رسالة الأول"
+  "Write a message first": "اكتب رسالة الأول",
+  "Reset password": "إعادة تعيين كلمة المرور",
+  "Account": "الحساب",
+  "Password reset!": "تم تغيير كلمة المرور!",
+  "Could not reset password": "مقدرناش نغير كلمة المرور",
+  "User not found": "الحساب مش موجود",
+  "No accounts to reset": "مفيش حسابات لإعادة التعيين"
 });
 const ICON = { Wall: '🔥', Today: '📬', 'My tasks': '🎄', Gifts: '🎁', Suggest: '💡', Ranking: '🏆', Approve: '✅', Tasks: '📋', People: '👥', Rewards: '⭐', Profile: '⚙️', Chat: '💬' };
 
@@ -124,7 +130,7 @@ function render() {
   const u = me(), A = $('app'), ar = S.lang === 'ar';
   document.documentElement.lang = ar ? 'ar' : 'en'; document.documentElement.dir = ar ? 'rtl' : 'ltr';
   const installBtn = isInstalled() ? '' : `<button class="alt" data-a="install">📲 ${tx('Install app')}</button>`;
-  const top = `<div class="bar"><h1>🎄 ${tx('Aurel Quest')}</h1><div class="bar-actions">${installBtn}<button class="gold" data-a="lang">${ar ? 'English' : 'العربية'}</button>${u ? `<button class="ghost" data-a="logout">${tx('Log out')}</button>` : ''}</div></div>`;
+  const top = `<div class="bar"><h1>🎄 ${tx('Noelverse')}</h1><div class="bar-actions">${installBtn}<button class="gold" data-a="lang">${ar ? 'English' : 'العربية'}</button>${u ? `<button class="ghost" data-a="logout">${tx('Log out')}</button>` : ''}</div></div>`;
   if (!u) {
     A.innerHTML = top + `<div class="card login"><div class="big">🎅🎄🦌</div><h2 style="color:var(--berry);justify-content:center">${tx('Join the adventure')}</h2><div class="muted">${tx("Scouts' Christmas adventure")}</div>
   <input id="lu" placeholder="${tx('Username')}" aria-label="${tx('Username')}" autocomplete="username" dir="ltr"><input id="lp" type="password" placeholder="${tx('Password')}" aria-label="${tx('Password')}" autocomplete="current-password" dir="ltr">
@@ -219,7 +225,13 @@ function view(u) {
       sec('Proof to check') + (s.map(r => card(`<div class="row"><b>${tx(user(r.uid).name)}: ${tx(r.title)}</b>${badge(r.rid)}</div><p>${esc(r.note)}</p>${r.img ? `<img class="proof" alt="${tx('Proof photo')}" src="${esc(r.img)}">` : ''}${media(r.media)}<br><button class="alt" data-a="okRun" data-v="${r.id}">${tx('Approve and share on wall')}</button><button class="gold" data-a="okPrivate" data-v="${r.id}">${tx('Approve, keep proof private')}</button><button class="ghost" data-a="noRun" data-v="${r.id}">${tx('Send back')}</button>`)).join('') || empty('Nothing waiting.'));
   }
   if (tab === 'Tasks') return card(`${H('New task')}${taskForm(true)}<div style="margin-top:10px"><div class="muted">${tx('Ornaments guide')}</div>${rewardGuide()}</div>`, 'gold-top') + S.tasks.filter(k => k.ok).map(k => card(`<div class="row"><b>${tx(k.title)}</b>${badge(k.reward)}</div><div class="muted">${tx(k.desc)} · ${k.hours}${tx('h')}${k.forUser ? ` · 🎯 ${tx(user(k.forUser).name)}` : ''}</div><button class="ghost small" data-a="noTask" data-v="${k.id}">${tx('Remove')}</button>`)).join('');
-  if (tab === 'People') return card(`${H('Add account')}<p class="muted">${tx('Username: 3-20 English letters, digits, _ or . · Password: 6+ characters')}</p><input id="pn" placeholder="${tx('Name')}"><input id="pu" placeholder="${tx('Username')}" dir="ltr" autocapitalize="none" autocomplete="off"><input id="pp" type="password" placeholder="${tx('Password')}" dir="ltr" autocomplete="new-password"><select id="pr"><option value="user">${tx('Scout')}</option><option value="admin">${tx('Admin (leader)')}</option></select><button data-a="addUser">${tx('Create')}</button>`) + card(S.users.map(p => `<div class="row line"><span><b>${tx(p.name)}</b> <bdi>@${esc(p.u)}</bdi> · ${tx(p.role)}</span>${au(p.bal)}</div>`).join(''));
+  if (tab === 'People') {
+    const manageable = S.users.filter(p => p.role !== 'creator');
+    const resetCard = manageable.length
+      ? card(`${H('Reset password')}<label>${tx('Account')}<select id="rpu">${opts(manageable.map(p => ({ id: p.id, label: `${t(p.name)} (@${p.u}) · ${t(p.role)}` })))}</select></label><label>${tx('New password')}<input id="rpp" type="password" dir="ltr" autocomplete="new-password" placeholder="${tx('New password')}"></label><button class="alt" data-a="resetPass">${tx('Reset password')}</button>`)
+      : card(`${H('Reset password')}<p class="muted">${tx('No accounts to reset')}</p>`);
+    return card(`${H('Add account')}<p class="muted">${tx('Username: 3-20 English letters, digits, _ or . · Password: 6+ characters')}</p><input id="pn" placeholder="${tx('Name')}"><input id="pu" placeholder="${tx('Username')}" dir="ltr" autocapitalize="none" autocomplete="off"><input id="pp" type="password" placeholder="${tx('Password')}" dir="ltr" autocomplete="new-password"><select id="pr"><option value="user">${tx('Scout')}</option><option value="admin">${tx('Admin (leader)')}</option></select><button data-a="addUser">${tx('Create')}</button>`) + resetCard + card(S.users.map(p => `<div class="row line"><span><b>${tx(p.name)}</b> <bdi>@${esc(p.u)}</bdi> · ${tx(p.role)}</span>${au(p.bal)}</div>`).join(''));
+  }
   if (tab === 'Chat') {
     const others = S.users.filter(p => p.id !== u.id);
     if (chatMode === 'private' && (!chatTo || !others.some(p => p.id === chatTo))) chatTo = others[0]?.id || null;
@@ -369,6 +381,20 @@ const act = {
     if (error) { console.error('create-user:', error); toast('Account creation function is not reachable'); return }
     if (!data || data.error) { toast(data?.error || 'Could not create account'); return }
     toast('Account created'); return true
+  },
+  async resetPass() {
+    const userId = $('rpu')?.value || '', password = $('rpp')?.value || '';
+    if (!userId) { toast('User not found'); return }
+    if (password.length < 6) { toast('Password must be at least 6 characters'); return }
+    toast('One moment...');
+    const { data: { session } } = await sb.auth.getSession();
+    const opts = { body: { action: 'reset-password', userId, password } };
+    if (session?.access_token) opts.headers = { Authorization: 'Bearer ' + session.access_token };
+    const { data, error } = await sb.functions.invoke('create-user', opts);
+    if (error) { console.error('reset-password:', error); toast('Account creation function is not reachable'); return }
+    if (!data || data.error) { toast(data?.error || 'Could not reset password'); return }
+    $('rpp').value = '';
+    toast('Password reset!');
   },
   async saveRew() { for (const r of S.rewards) { if (!await rpc('set_reward', { p_id: r.id, p_pts: Math.max(1, Math.floor(+$('v' + r.id).value) || r.pts) })) return } toast('Saved'); return true },
   async saveName() {
