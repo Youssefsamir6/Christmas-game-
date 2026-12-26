@@ -71,18 +71,28 @@ Object.assign(AR, {
   "From": "من",
   "Direct task": "مهمة مباشرة",
   "Task sent!": "تم إرسال المهمة!",
-  "Pick a valid scout": "اختار كشاف صحيح"
+  "Pick a valid scout": "اختار كشاف صحيح",
+  "Install app": "تثبيت التطبيق",
+  "App installed!": "تم تثبيت التطبيق!",
+  "On iPhone/iPad: tap Share, then 'Add to Home Screen'.": "على الآيفون/الآيباد: اضغط مشاركة (Share) وبعدين «إضافة إلى الشاشة الرئيسية».",
+  "Open the browser menu and choose 'Install app' or 'Add to Home Screen'.": "افتح قائمة المتصفح واختار «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية»."
 });
 const ICON = { Wall: '🔥', Today: '📬', 'My tasks': '🎄', Gifts: '🎁', Suggest: '💡', Ranking: '🏆', Approve: '✅', Tasks: '📋', People: '👥', Rewards: '⭐' };
 
 
 Object.assign(AR, { "Turn on notifications": "فعّل الإشعارات", "Notifications are on": "الإشعارات شغالة", "Notifications are not supported here. On iPhone, first add the app to the Home Screen.": "الإشعارات مش متاحة هنا. على الآيفون ضيف التطبيق للشاشة الرئيسية الأول.", "Notifications were not allowed": "الإشعارات مش مسموحة", "No connection. Try again.": "مفيش اتصال. حاول تاني.", "Not allowed": "مش مسموح", "Use a name, a username of 3-20 English letters or digits, and a password of 6+ characters": "اكتب الاسم، واسم مستخدم من 3 لـ 20 حرف أو رقم إنجليزي، وكلمة مرور 6 حروف على الأقل", "One moment...": "لحظة..." });
+let installEvt = null;
+const isInstalled = () => (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
+const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent);
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; render(); });
+window.addEventListener('appinstalled', () => { installEvt = null; toast('App installed!'); render(); });
 let tt; function toast(m) { const e = $('toast'); e.textContent = t(m); e.style.display = 'block'; clearTimeout(tt); tt = setTimeout(() => e.style.display = 'none', 3200) }
 const left = ms => { const s = Math.max(0, Math.floor((ms - Date.now()) / 1000)); return `${Math.floor(s / 3600)}${t('h')} ${Math.floor(s / 60) % 60}${t('m')} ${s % 60}${t('s')}` };
 function render() {
   const u = me(), A = $('app'), ar = S.lang === 'ar';
   document.documentElement.lang = ar ? 'ar' : 'en'; document.documentElement.dir = ar ? 'rtl' : 'ltr';
-  const top = `<div class="bar"><h1>🎄 ${tx('Aurel Quest')}</h1><div class="bar-actions"><button class="gold" data-a="lang">${ar ? 'English' : 'العربية'}</button>${u ? `<button class="ghost" data-a="logout">${tx('Log out')}</button>` : ''}</div></div>`;
+  const installBtn = isInstalled() ? '' : `<button class="alt" data-a="install">📲 ${tx('Install app')}</button>`;
+  const top = `<div class="bar"><h1>🎄 ${tx('Aurel Quest')}</h1><div class="bar-actions">${installBtn}<button class="gold" data-a="lang">${ar ? 'English' : 'العربية'}</button>${u ? `<button class="ghost" data-a="logout">${tx('Log out')}</button>` : ''}</div></div>`;
   if (!u) {
     A.innerHTML = top + `<div class="card login"><div class="big">🎅🎄🦌</div><h2 style="color:var(--berry);justify-content:center">${tx('Join the adventure')}</h2><div class="muted">${tx("Scouts' Christmas adventure")}</div>
   <input id="lu" placeholder="${tx('Username')}" aria-label="${tx('Username')}" autocomplete="username" dir="ltr"><input id="lp" type="password" placeholder="${tx('Password')}" aria-label="${tx('Password')}" autocomplete="current-password" dir="ltr">
@@ -302,6 +312,15 @@ const act = {
     const reg = await navigator.serviceWorker.ready, key = Uint8Array.from(atob(C.VAPID_PUBLIC_KEY.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
     const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
     if (await rpc('save_push', { p_sub: sub.toJSON() })) toast('Notifications are on')
+  },
+  async install() {
+    if (installEvt) {
+      installEvt.prompt();
+      const { outcome } = await installEvt.userChoice;
+      if (outcome === 'accepted') { installEvt = null; toast('App installed!'); render(); }
+      return;
+    }
+    toast(isIOS() ? "On iPhone/iPad: tap Share, then 'Add to Home Screen'." : "Open the browser menu and choose 'Install app' or 'Add to Home Screen'.");
   }
 };
 let busy = false;
