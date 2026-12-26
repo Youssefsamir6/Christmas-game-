@@ -158,11 +158,11 @@ begin perform need('admin','creator'); update rewards set pts=p_pts where id=p_i
 create function send_gift(p_to uuid, p_courier uuid, p_what text, p_amt int, p_media jsonb) returns void language plpgsql security definer set search_path=public as $$
 declare c uuid := p_courier;
 begin
-  perform need('user');
+  perform need('user','admin');
   if trim(p_what)='' then raise exception 'Describe the gift'; end if;
-  if p_to=auth.uid() or not exists(select 1 from profiles where id=p_to and role='user') then raise exception 'Not allowed'; end if;
-  if c is null then select id into c from profiles where role='user' and id not in (auth.uid(),p_to) order by random() limit 1; end if;
-  if c is null or c in (auth.uid(),p_to) or not exists(select 1 from profiles where id=c and role='user') then raise exception 'Pick a different scout to deliver it'; end if;
+  if p_to=auth.uid() or not exists(select 1 from profiles where id=p_to and role in ('user','admin')) then raise exception 'Not allowed'; end if;
+  if c is null then select id into c from profiles where role in ('user','admin') and id not in (auth.uid(),p_to) order by random() limit 1; end if;
+  if c is null or c in (auth.uid(),p_to) or not exists(select 1 from profiles where id=c and role in ('user','admin')) then raise exception 'Pick a different scout to deliver it'; end if;
   update profiles set bal=bal-p_amt where id=auth.uid() and p_amt>=0 and bal>=p_amt;
   if not found then raise exception 'You do not have that many Aurels'; end if;
   insert into gifts(from_id,to_id,courier,what,amt,media) values(auth.uid(),p_to,c,left(trim(p_what),100),p_amt,check_media(p_media));
@@ -172,7 +172,7 @@ end $$;
 create function move_gift(gift uuid) returns void language plpgsql security definer set search_path=public as $$
 declare g gifts;
 begin
-  perform need('user');
+  perform need('user','admin');
   select * into g from gifts where id=gift for update;
   if g.status='courier' and g.courier=auth.uid() then update gifts set status='delivered' where id=gift;
   elsif g.status='delivered' and g.to_id=auth.uid() then
@@ -185,14 +185,14 @@ create function draw_santa() returns void language plpgsql security definer set 
 declare ids uuid[]; n int;
 begin
   perform need('admin','creator');
-  select array_agg(id order by random()) into ids from profiles where role='user';
+  select array_agg(id order by random()) into ids from profiles where role in ('user','admin');
   n := coalesce(array_length(ids,1),0);
   if n<2 then raise exception 'You need at least 2 scouts'; end if;
   for i in 1..n loop update profiles set santa=ids[i % n + 1] where id=ids[i]; end loop;
 end $$;
 create function save_push(p_sub jsonb) returns void language plpgsql security definer set search_path=public as $$
 begin
-  perform need('user');
+  perform need('user','admin');
   insert into push_subs values(p_sub->>'endpoint',auth.uid(),p_sub) on conflict(endpoint) do update set uid=excluded.uid, sub=excluded.sub;
 end $$;
 create function drop_push(p_endpoint text) returns void language sql security definer set search_path=public as $$

@@ -112,9 +112,9 @@ function render() {
   <button class="main" data-a="login">${tx('Enter')} 🎁</button>
   <p class="muted">${tx('You stay logged in until you log out.')}</p></div>`; return
   }
-  const tabs = u.role === 'user' ? ['Today', 'Wall', 'My tasks', 'Gifts', 'Suggest', 'Ranking'] : u.role === 'admin' ? ['Today', 'Approve', 'Wall', 'Tasks', 'Rewards', 'Gifts', 'Ranking'] : ['Approve', 'Wall', 'Tasks', 'People', 'Rewards', 'Gifts', 'Ranking'];
+  const tabs = u.role === 'user' ? ['Today', 'Wall', 'My tasks', 'Gifts', 'Suggest', 'Ranking'] : u.role === 'admin' ? ['Today', 'My tasks', 'Wall', 'Gifts', 'Ranking', 'Approve', 'Tasks', 'Rewards'] : ['Approve', 'Wall', 'Tasks', 'People', 'Rewards', 'Gifts', 'Ranking'];
   if (!tabs.includes(tab) && tab !== 'Profile') tab = tabs[0];
-  const n = { Approve: S.tasks.filter(k => !k.ok).length + S.runs.filter(r => r.status === 'submitted').length, Gifts: u.role === 'user' ? S.gifts.filter(g => (g.courier === u.id && g.status === 'courier') || (g.to === u.id && g.status === 'delivered')).length : 0 };
+  const n = { Approve: S.tasks.filter(k => !k.ok).length + S.runs.filter(r => r.status === 'submitted').length, Gifts: u.role !== 'creator' ? S.gifts.filter(g => (g.courier === u.id && g.status === 'courier') || (g.to === u.id && g.status === 'delivered')).length : 0 };
   const tabLabel = k => k === 'Wall' ? tx('FYP') : tx(k);
   A.innerHTML = top + `<div class="hero"><div class="avatar">${{ user: '🧒', admin: '🧑‍🏫', creator: '🎅' }[u.role]}</div><div class="who"><h3>${tx(u.name)}</h3><div class="hero-meta"><span class="role-chip">${tx(u.role)}</span><button class="ghost small hero-btn" data-a="tab" data-v="Profile">⚙️ ${tx('Profile')}</button></div></div>${u.role !== 'creator' ? `<div class="wallet"><bdi>${au(u.bal)}</bdi><small>${tx('Aurels')} · AUR</small></div>` : ''}</div>
  <div class="grid">${view(u)}</div>
@@ -177,17 +177,22 @@ function view(u) {
     return `<div class="feed-wrap"><div class="feed-head"><h2 style="margin:0">🔥 ${tx('FYP')}</h2>${filter}</div>${done.map(r => postCard(r, u)).join('') || card(tx('No completed tasks yet.'))}</div>`;
   }
   if (tab === 'Suggest') return card(`${H('Suggest a task')}<p class="muted">${tx('A leader or the creator must approve it first.')}</p>${taskForm(false)}`) + S.tasks.filter(k => k.by === u.id).map(k => card(`<b>${tx(k.title)}</b>${k.forUser ? ` · <span class="muted">${tx('For scout')}: <b>${tx(user(k.forUser).name)}</b></span>` : ''}<div class="muted">${k.ok ? '✅ ' + tx('Approved') : '⏳ ' + tx('Waiting for approval')}</div>`)).join('');
-  if (tab === 'Gifts' && u.role === 'user') {
-    const others = players().filter(p => p.id !== u.id);
-    let h = card(`<h3>🎁 ${tx('Send a secret gift')}</h3><p class="muted">${tx('Another scout delivers it. Only the creator can see who sent it.')}</p>
+  if (tab === 'Gifts') {
+    let h = '';
+    if (u.role !== 'creator') {
+      const others = players().filter(p => p.id !== u.id);
+      h += card(`<h3>🎁 ${tx('Send a secret gift')}</h3><p class="muted">${tx('Another scout delivers it. Only the creator can see who sent it.')}</p>
    <label>${tx('To')}<select id="gto">${opts(others)}</select></label><label>${tx('Delivered by')}<select id="gc"><option value="">${tx('Surprise me (random)')}</option>${opts(others)}</select></label>
    <input id="gw" maxlength="100" placeholder="${tx('Gift or message (e.g. a chocolate and a kind note)')}"><input id="ga" type="number" min="0" placeholder="${tx('Aurels to include (optional)')}"><label>${tx('Add photos or videos (optional)')}<input type="file" accept="image/*,video/*" multiple id="gf"></label><p class="muted">⚠️ ${tx('Your face or voice can reveal who you are.')}</p><button data-a="gift">${tx('Send')} 🤫</button>`);
-    h += S.gifts.filter(g => g.courier === u.id && g.status === 'courier').map(g => card(`<h3>🛷 ${tx('Delivery mission')}</h3>${tx('Deliver')} <b>${esc(g.what)}</b> ${tx('to')} ${nm(g.to)}<br>${tx('You earn when they confirm:')} ${au(10)}<br><button class="gold" data-a="delivered" data-v="${g.id}">${tx('I delivered it')}</button>`, 'red')).join('');
-    h += S.gifts.filter(g => g.to === u.id && g.status !== 'courier').map(g => card(`<h3>🎅 ${tx('From your Secret Santa')}</h3>${esc(g.what)} ${g.amt ? `<span class="pill">+${au(g.amt)}</span>` : ''}${media(g.media)}<div class="muted">${tx('Brought by')} ${tx(user(g.courier).name)}</div>${g.status === 'delivered' ? `<button class="alt" data-a="received" data-v="${g.id}">${tx('I got it!')}</button>` : '✅ ' + tx('Received')}`)).join('');
-    h += S.gifts.filter(g => g.from === u.id).map(g => card(`${tx('You sent')} <b>${esc(g.what)}</b> ${tx('to')} ${nm(g.to)}<div class="muted">${tx({ courier: 'On the sleigh', delivered: 'Delivered, waiting for confirmation', received: 'Received' }[g.status])}</div>`)).join('');
+      h += S.gifts.filter(g => g.courier === u.id && g.status === 'courier').map(g => card(`<h3>🛷 ${tx('Delivery mission')}</h3>${tx('Deliver')} <b>${esc(g.what)}</b> ${tx('to')} ${nm(g.to)}<br>${tx('You earn when they confirm:')} ${au(10)}<br><button class="gold" data-a="delivered" data-v="${g.id}">${tx('I delivered it')}</button>`, 'red')).join('');
+      h += S.gifts.filter(g => g.to === u.id && g.status !== 'courier').map(g => card(`<h3>🎅 ${tx('From your Secret Santa')}</h3>${esc(g.what)} ${g.amt ? `<span class="pill">+${au(g.amt)}</span>` : ''}${media(g.media)}<div class="muted">${tx('Brought by')} ${tx(user(g.courier).name)}</div>${g.status === 'delivered' ? `<button class="alt" data-a="received" data-v="${g.id}">${tx('I got it!')}</button>` : '✅ ' + tx('Received')}`)).join('');
+      h += S.gifts.filter(g => g.from === u.id).map(g => card(`${tx('You sent')} <b>${esc(g.what)}</b> ${tx('to')} ${nm(g.to)}<div class="muted">${tx({ courier: 'On the sleigh', delivered: 'Delivered, waiting for confirmation', received: 'Received' }[g.status])}</div>`)).join('');
+    }
+    if (u.role !== 'user') {
+      h += card(`${H('Secret Santa draw')}<p class="muted">${tx('Gives every scout one other scout to surprise.')}</p><button data-a="draw">${tx('Draw names')}</button>${Object.entries(S.santa).map(([a, b]) => `<div class="line">${tx(user(a).name)} 🎁 ${tx(user(b).name)}</div>`).join('')}`) + (S.gifts.map(g => card(`${nm(g.from)} ${tx('to')} ${nm(g.to)} ${tx('via')} ${nm(g.courier)}<div>${esc(g.what)} · ${au(g.amt)}</div>${media(g.media)}<div class="muted">${tx({ courier: 'On the sleigh', delivered: 'Delivered, waiting for confirmation', received: 'Received' }[g.status])}</div>`)).join('') || card(tx('No gifts sent yet.')));
+    }
     return h;
   }
-  if (tab === 'Gifts') return card(`${H('Secret Santa draw')}<p class="muted">${tx('Gives every scout one other scout to surprise.')}</p><button data-a="draw">${tx('Draw names')}</button>${Object.entries(S.santa).map(([a, b]) => `<div class="line">${tx(user(a).name)} 🎁 ${tx(user(b).name)}</div>`).join('')}`) + (S.gifts.map(g => card(`${nm(g.from)} ${tx('to')} ${nm(g.to)} ${tx('via')} ${nm(g.courier)}<div>${esc(g.what)} · ${au(g.amt)}</div>${media(g.media)}<div class="muted">${tx({ courier: 'On the sleigh', delivered: 'Delivered, waiting for confirmation', received: 'Received' }[g.status])}</div>`)).join('') || card(tx('No gifts sent yet.')));
   if (tab === 'Approve') {
     const p = S.tasks.filter(k => !k.ok), s = S.runs.filter(r => r.status === 'submitted');
     return sec('Suggested tasks') + (p.map(k => card(`<b>${tx(k.title)}</b> · ${tx('by')} ${tx(user(k.by).name)}${k.forUser ? ` · 🎯 ${tx('Send to')} <b>${tx(user(k.forUser).name)}</b>` : ''}<p>${tx(k.desc)}</p><label>${tx('Reward')}<select id="r${k.id}">${rewOpts(k.reward)}</select></label><label>${tx('Hours')}<input id="h${k.id}" type="number" min="1" value="${k.hours}"></label><button class="alt" data-a="okTask" data-v="${k.id}">${tx('Approve')}</button><button class="ghost" data-a="noTask" data-v="${k.id}">${tx('Reject')}</button>`)).join('') || empty('Nothing waiting.')) +
