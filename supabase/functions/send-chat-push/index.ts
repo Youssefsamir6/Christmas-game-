@@ -1,0 +1,83 @@
+// Sends Web Push notifications for new General and Private chat messages.
+// Required Edge Function Secrets: VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT
+import { createClient } from 'npm:@supabase/supabase-js@2';
+import webpush from 'npm:web-push@3.6.7';
+
+const cors = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
+const reply = (data: Record<string, unknown>) =>
+  new Response(JSON.stringify(data), {
+    headers: { ...cors, 'Content-Type': 'application/json' },
+  });
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
+
+  try {
+    const url = Deno.env.get('SUPABASE_URL');
+    const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+    const pub = Deno.env.get('VAPID_PUBLIC_KEY');
+    const priv = Deno.env.get('VAPID_PRIVATE_KEY');
+    const subj = Deno.env.get('VAPID_SUBJECT');
+    if (!url || !key || !pub || !priv || !subj) {
+      return reply({ sent: 0, error: 'Missing VAPID secrets' });
+    }
+
+    webpush.setVapidDetails(subj, pub, priv);
+    const db = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+
+    const authHeader = req.headers.get('Authorization') ?? '';
+    const token = authHeader.replace(/^Bearer\s+/i, '').trim();
+    if (!token) return reply({ sent: 0, error: 'Not allowed' });
+
+    const { data: { user }, error: authErr } = await db.auth.getUser(token);
+    if (authErr || !user) return reply({ sent: 0, error: 'Not allowed' });
+
+    const { data: sender } = await db
+      .from('profiles')
+      .select('id, name, role')
+      .eq('id', user.id)
+      .maybeSingle();
+    if (!sender) return reply({ sent: 0, error: 'Not allowed' });
+
+    const body = await req.json().catch(() => null);
+    const to = body?.to ? String(body.to) : null;
+    const text = String(body?.body ?? '').trim().slice(0, 140);
+    if (!text) return reply({ sent: 0 });
+
+    let query = db.from('push_subs').select('*');
+    if (to) query = query.eq('uid', to);
+    else query = query.neq('uid', sender.id);
+
+    const { data: subs, error: subErr } = await query;
+    if (subErr || !subs?.length) return reply({ sent: 0 });
+
+    const payload = JSON.stringify({
+      title: to ? `💬 ${sender.name}` : `🎄 ${sender.name} · Aurel Quest`,
+      body: text,
+    });
+
+    let sent = 0;
+    for (const s of subs) {
+      try {
+        await webpush.sendNotification(s.sub, payload);
+        sent++;
+      } catch (err: unknown) {
+        const code = (err as { statusCode?: number })?.statusCode;
+        if (code === 404 || code === 410) {
+          await db.from('push_subs').delete().eq('endpoint', s.endpoint);
+        } else {
+          console.error('Chat push failed:', code);
+        }
+      }
+    }
+
+    return reply({ sent });
+  } catch (e) {
+    console.error('send-chat-push error:', e);
+    return reply({ sent: 0, error: 'Push failed' });
+  }
+});

@@ -413,6 +413,11 @@ const act = {
     const to = chatMode === 'private' ? chatTo : null;
     if (!await rpc('send_message', { p_to: to, p_body: body })) return;
     if (inp) inp.value = '';
+    sb.auth.getSession().then(({ data: { session } }) => {
+      const opts = { body: { to, body } };
+      if (session?.access_token) opts.headers = { Authorization: 'Bearer ' + session.access_token };
+      sb.functions.invoke('send-chat-push', opts).catch(() => { });
+    });
     return true
   },
   delMsg: v => rpc('delete_message', { p_id: v }),
