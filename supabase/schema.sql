@@ -21,11 +21,25 @@ create table comments(id uuid primary key default gen_random_uuid(), run_id uuid
   body text not null check (length(trim(body)) between 1 and 300), created timestamptz not null default now());
 create table messages(id uuid primary key default gen_random_uuid(), from_id uuid not null references profiles on delete cascade,
   to_id uuid references profiles on delete cascade, body text not null check (length(trim(body)) between 1 and 500), created timestamptz not null default now());
+create table checkins(id uuid primary key default gen_random_uuid(), person_name text not null check (length(trim(person_name)) between 1 and 60),
+  uid uuid references profiles on delete set null, status text not null default 'open' check (status in ('open','claimed','done')),
+  note text, done_at timestamptz, created timestamptz not null default now());
+create unique index checkins_unique_name on checkins(lower(trim(person_name)));
+create table riddles(id uuid primary key default gen_random_uuid(), from_id uuid not null references profiles on delete cascade,
+  to_id uuid not null references profiles on delete cascade, question text not null check (length(trim(question)) between 1 and 400),
+  answer text, pts int not null default 10 check (pts between 1 and 500),
+  status text not null default 'open' check (status in ('open','answered','won','lost')),
+  winner_id uuid references profiles on delete set null, created timestamptz not null default now());
+create table good_deeds(id uuid primary key default gen_random_uuid(), uid uuid not null references profiles on delete cascade,
+  story text not null check (length(trim(story)) between 1 and 500), media jsonb not null default '[]',
+  status text not null default 'pending' check (status in ('pending','approved','rejected')),
+  pts int not null default 0 check (pts >= 0), created timestamptz not null default now());
 
 -- No policies: the app can only reach the tables through the functions below.
 alter table profiles enable row level security; alter table rewards enable row level security; alter table tasks enable row level security;
 alter table runs enable row level security; alter table gifts enable row level security; alter table push_subs enable row level security;
 alter table reactions enable row level security; alter table comments enable row level security; alter table messages enable row level security;
+alter table checkins enable row level security; alter table riddles enable row level security; alter table good_deeds enable row level security;
 
 insert into rewards values ('tree','🎄','Christmas Tree',10,1),('deer','🦌','Reindeer',20,2),('santa','🎅','Santa',35,3),('star','🌟','Golden Star',50,4);
 insert into tasks(title,descr,reward,hours,ok) values
@@ -86,7 +100,12 @@ begin
            from comments c where exists(select 1 from runs r where r.id=c.run_id and r.status='done')),
    'messages',(select coalesce(jsonb_agg(m order by (m->>'at')::bigint),'[]') from (
            select jsonb_build_object('id',id,'from',from_id,'to',to_id,'body',body,'at',(extract(epoch from created)*1000)::bigint) as m
-           from messages where to_id is null or from_id=me.id or to_id=me.id order by created desc limit 200) sub));
+           from messages where to_id is null or from_id=me.id or to_id=me.id order by created desc limit 200) sub),
+   'checkins',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'name',person_name,'uid',uid,'status',status,'note',note,'doneAt',(extract(epoch from done_at)*1000)::bigint) order by created),'[]') from checkins),
+   'riddles',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'from',from_id,'to',to_id,'question',question,'answer',answer,'pts',pts,'status',status,'winner',winner_id,'at',(extract(epoch from created)*1000)::bigint) order by created desc),'[]')
+           from riddles where me.role='creator' or from_id=me.id or to_id=me.id),
+   'goodDeeds',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'uid',uid,'story',story,'media',media,'status',status,'pts',pts,'at',(extract(epoch from created)*1000)::bigint) order by created desc),'[]')
+           from good_deeds where status='approved' or uid=me.id or staff));
 end $$;
 
 -- Accept only files that the caller uploaded.
@@ -273,11 +292,163 @@ begin
   delete from messages where id=p_id and (from_id=auth.uid() or (to_id is null and my_role() in ('admin','creator')));
 end $$;
 
+-- Check-in (افتقاد) — unique names so two scouts cannot claim the same person
+create function add_or_claim_checkin(p_name text) returns void language plpgsql security definer set search_path=public as $$
+declare nm text := left(trim(coalesce(p_name,'')),60); existing checkins;
+begin
+  perform need('user','admin','creator');
+  if nm='' then raise exception 'Enter a name first'; end if;
+  select * into existing from checkins where lower(trim(person_name))=lower(nm) for update;
+  if existing.id is not null then
+    if existing.status='open' then
+      update checkins set uid=auth.uid(), status='claimed' where id=existing.id;
+      return;
+    end if;
+    raise exception 'This name is already taken';
+  end if;
+  insert into checkins(person_name,uid,status) values(nm,auth.uid(),'claimed');
+end $$;
+
+create function add_checkin_name(p_name text) returns void language plpgsql security definer set search_path=public as $$
+declare nm text := left(trim(coalesce(p_name,'')),60);
+begin
+  perform need('admin','creator');
+  if nm='' then raise exception 'Enter a name first'; end if;
+  if exists(select 1 from checkins where lower(trim(person_name))=lower(nm)) then
+    raise exception 'This name is already taken';
+  end if;
+  insert into checkins(person_name,uid,status) values(nm,null,'open');
+end $$;
+
+create function claim_checkin(p_id uuid) returns void language plpgsql security definer set search_path=public as $$
+begin
+  perform need('user','admin','creator');
+  update checkins set uid=auth.uid(), status='claimed' where id=p_id and status='open';
+  if not found then raise exception 'This name is already taken'; end if;
+end $$;
+
+create function complete_checkin(p_id uuid, p_note text default '') returns void language plpgsql security definer set search_path=public as $$
+begin
+  perform need('user','admin','creator');
+  update checkins set status='done', note=nullif(left(trim(coalesce(p_note,'')),300),''), done_at=now()
+    where id=p_id and uid=auth.uid() and status='claimed';
+  if not found then raise exception 'Not allowed'; end if;
+end $$;
+
+create function release_checkin(p_id uuid) returns void language plpgsql security definer set search_path=public as $$
+begin
+  perform need('user','admin','creator');
+  update checkins set uid=null, status='open', note=null, done_at=null
+    where id=p_id and ((uid=auth.uid() and status='claimed') or my_role() in ('admin','creator'));
+end $$;
+
+create function delete_checkin(p_id uuid) returns void language plpgsql security definer set search_path=public as $$
+begin
+  perform need('admin','creator');
+  delete from checkins where id=p_id;
+end $$;
+
+-- Riddles (فزورة) — sender judges right/wrong, creator sees all & can override to prevent cheating
+create function send_riddle(p_to uuid, p_question text, p_pts int default 10) returns void language plpgsql security definer set search_path=public as $$
+declare q text := left(trim(coalesce(p_question,'')),400); pts_val int := greatest(1,least(500,coalesce(p_pts,10)));
+begin
+  perform need('user','admin','creator');
+  if q='' then raise exception 'Write the riddle first'; end if;
+  if p_to=auth.uid() or not exists(select 1 from profiles where id=p_to) then raise exception 'Pick a valid person'; end if;
+  insert into riddles(from_id,to_id,question,pts) values(auth.uid(),p_to,q,pts_val);
+end $$;
+
+create function answer_riddle(p_id uuid, p_answer text) returns void language plpgsql security definer set search_path=public as $$
+declare a text := left(trim(coalesce(p_answer,'')),400);
+begin
+  perform need('user','admin','creator');
+  if a='' then raise exception 'Write your answer first'; end if;
+  update riddles set answer=a, status='answered' where id=p_id and to_id=auth.uid() and status='open';
+  if not found then raise exception 'Not allowed'; end if;
+end $$;
+
+create function judge_riddle(p_id uuid, p_right boolean) returns void language plpgsql security definer set search_path=public as $$
+declare r riddles; new_winner uuid;
+begin
+  perform need('user','admin','creator');
+  select * into r from riddles where id=p_id for update;
+  if r.id is null then raise exception 'Not allowed'; end if;
+  if r.status='answered' and (r.from_id=auth.uid() or my_role()='creator') then
+    new_winner := case when p_right then r.to_id else r.from_id end;
+    update riddles set status=case when p_right then 'won' else 'lost' end, winner_id=new_winner where id=r.id;
+    update profiles set bal=bal+r.pts where id=new_winner;
+  elsif r.status in ('won','lost') and my_role()='creator' then
+    new_winner := case when p_right then r.to_id else r.from_id end;
+    if r.winner_id is distinct from new_winner then
+      if r.winner_id is not null then
+        update profiles set bal=greatest(0,bal-r.pts) where id=r.winner_id;
+      end if;
+      update profiles set bal=bal+r.pts where id=new_winner;
+      update riddles set status=case when p_right then 'won' else 'lost' end, winner_id=new_winner where id=r.id;
+    end if;
+  else
+    raise exception 'Not allowed';
+  end if;
+end $$;
+
+create function delete_riddle(p_id uuid) returns void language plpgsql security definer set search_path=public as $$
+declare r riddles;
+begin
+  perform need('user','admin','creator');
+  select * into r from riddles where id=p_id for update;
+  if r.id is null then return; end if;
+  if my_role()='creator' then
+    if r.winner_id is not null and r.status in ('won','lost') then
+      update profiles set bal=greatest(0,bal-r.pts) where id=r.winner_id;
+    end if;
+    delete from riddles where id=r.id;
+  elsif r.from_id=auth.uid() and r.status='open' then
+    delete from riddles where id=r.id;
+  else
+    raise exception 'Not allowed';
+  end if;
+end $$;
+
+-- Good Deeds (عمل خير في الكريسماس)
+create function add_good_deed(p_story text, p_media jsonb default '[]') returns void language plpgsql security definer set search_path=public as $$
+declare txt text := left(trim(coalesce(p_story,'')),500);
+begin
+  perform need('user','admin','creator');
+  if txt='' then raise exception 'Write what good deed you did'; end if;
+  insert into good_deeds(uid,story,media) values(auth.uid(),txt,check_media(coalesce(p_media,'[]'::jsonb)));
+end $$;
+
+create function review_good_deed(p_id uuid, p_approve boolean, p_pts int default 10) returns void language plpgsql security definer set search_path=public as $$
+declare g good_deeds; pts_val int := greatest(0,least(500,coalesce(p_pts,10)));
+begin
+  perform need('admin','creator');
+  select * into g from good_deeds where id=p_id and status='pending' for update;
+  if g.id is null then return; end if;
+  if p_approve then
+    update good_deeds set status='approved', pts=pts_val where id=g.id;
+    update profiles set bal=bal+pts_val where id=g.uid;
+  else
+    update good_deeds set status='rejected' where id=g.id;
+  end if;
+end $$;
+
+-- Creator anti-cheat: edit any user's balance
+create function set_balance(p_uid uuid, p_bal int) returns void language plpgsql security definer set search_path=public as $$
+begin
+  perform need('creator');
+  if p_bal is null or p_bal < 0 then raise exception 'Points must be 0 or more'; end if;
+  update profiles set bal=p_bal where id=p_uid;
+  if not found then raise exception 'User not found'; end if;
+end $$;
+
 -- Lock down: signed-in users call the app functions; only the server key runs the daily job.
 revoke execute on all functions in schema public from public, anon, authenticated;
 grant execute on function get_state(), answer_task(uuid,boolean), submit_proof(uuid,text,jsonb), review_run(uuid,text), add_task(text,text,text,int,uuid,boolean),
   review_task(uuid,boolean,text,int), set_reward(text,int), send_gift(uuid,uuid,text,int,jsonb), move_gift(uuid,jsonb), draw_santa(), save_push(jsonb), drop_push(text),
-  toggle_reaction(uuid,text), add_comment(uuid,text), delete_comment(uuid), update_name(text), update_avatar(text), send_message(uuid,text), delete_message(uuid) to authenticated;
+  toggle_reaction(uuid,text), add_comment(uuid,text), delete_comment(uuid), update_name(text), update_avatar(text), send_message(uuid,text), delete_message(uuid),
+  add_or_claim_checkin(text), add_checkin_name(text), claim_checkin(uuid), complete_checkin(uuid,text), release_checkin(uuid), delete_checkin(uuid),
+  send_riddle(uuid,text,int), answer_riddle(uuid,text), judge_riddle(uuid,boolean), delete_riddle(uuid),
+  add_good_deed(text,jsonb), review_good_deed(uuid,boolean,int), set_balance(uuid,int) to authenticated;
 grant execute on function assign_daily() to service_role;
 
 -- Private file storage.
@@ -286,6 +457,7 @@ create function can_see(path text) returns boolean language sql stable security 
   select my_role() in ('admin','creator')
   or exists(select 1 from profiles p where p.avatar=path)
   or exists(select 1 from runs r, jsonb_array_elements(r.media) e where e->>'id'=path and (r.uid=auth.uid() or r.share))
+  or exists(select 1 from good_deeds gd, jsonb_array_elements(gd.media) e where e->>'id'=path and (gd.uid=auth.uid() or gd.status='approved'))
   or exists(select 1 from gifts g, jsonb_array_elements(g.media) e where e->>'id'=path and (g.from_id=auth.uid() or (g.to_id=auth.uid() and g.status<>'courier')))
   or exists(select 1 from gifts g, jsonb_array_elements(g.delivery_media) e where e->>'id'=path and (g.from_id=auth.uid() or g.courier=auth.uid() or (g.to_id=auth.uid() and g.status<>'courier'))) $$;
 grant execute on function can_see(text), my_role() to authenticated;

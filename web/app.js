@@ -3,9 +3,9 @@ const C = window.AUREL_CONFIG;
 const sb = window.supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY);
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
-let S = { me: null, users: [], tasks: [], runs: [], gifts: [], rewards: [], santa: {}, reactions: [], comments: [], messages: [], lang: 'ar' };
+let S = { me: null, users: [], tasks: [], runs: [], gifts: [], rewards: [], santa: {}, reactions: [], comments: [], messages: [], checkins: [], riddles: [], goodDeeds: [], lang: 'ar' };
 try { S.lang = localStorage.getItem('aurelLang') || 'ar' } catch (e) { }
-let tab = '', wall = 'all', chatMode = 'general', chatTo = null;
+let tab = '', wall = 'all', chatMode = 'general', chatTo = null, actTab = 'checkin';
 const openComments = new Set();
 const EMOJIS = ['🎄', '❤️', '🔥', '👏', '⭐', '😂'];
 const me = () => S.users.find(u => u.id === S.me);
@@ -113,9 +113,67 @@ Object.assign(AR, {
   "Password reset!": "تم تغيير كلمة المرور!",
   "Could not reset password": "مقدرناش نغير كلمة المرور",
   "User not found": "الحساب مش موجود",
-  "No accounts to reset": "مفيش حسابات لإعادة التعيين"
+  "No accounts to reset": "مفيش حسابات لإعادة التعيين",
+  "Activities": "الأنشطة",
+  "Check-in": "افتقاد",
+  "Riddles": "فوازير",
+  "Good deeds": "عمل خير",
+  "Pick a name or add a new name to check on. Two people cannot take the same name.": "اختار اسم من القائمة أو ضيف اسم جديد للافتقاد. ممنوع اتنين ياخدوا نفس الاسم.",
+  "Person name to check on": "اسم الشخص للافتقاد",
+  "Claim name": "احجز للافتقاد",
+  "Add to list": "أضف للقائمة",
+  "Add name to shared list (leader)": "إضافة اسم للقائمة المشتركة (للقائد)",
+  "Available": "متاح",
+  "Claimed by": "محجوز بواسطة",
+  "Done": "تم",
+  "Claim": "اختار",
+  "Mark done": "تم الافتقاد",
+  "Release": "إلغاء الحجز",
+  "Optional note (how are they doing?)": "ملاحظة اختيارية (طمنّا عليهم)",
+  "No names yet. Add the first one!": "مفيش أسماء لسه. ضيف أول اسم!",
+  "This name is already taken": "الاسم ده محجوز بالفعل",
+  "Enter a name first": "اكتب الاسم الأول",
+  "Check-in saved!": "تم الحفظ!",
+  "Send a riddle": "ابعت فزورة",
+  "If they solve it, they win the points. If not, you win the points!": "لو حلّها صح ياخد النقط، ولو غلط إنت تاخد النقط!",
+  "Write the riddle": "اكتب الفزورة",
+  "Points": "النقط",
+  "Send riddle": "ابعت الفزورة",
+  "Your answer": "إجابتك",
+  "Send answer": "ابعت الإجابة",
+  "Right (+points to solver)": "صح (النقط للي حلّها)",
+  "Wrong (+points to sender)": "غلط (النقط للي بعتها)",
+  "Waiting for answer": "مستنية الإجابة",
+  "Waiting for sender to judge": "مستنية رد المرسل",
+  "Solved! Winner:": "اتحلت! الفايز:",
+  "Not solved! Winner:": "متحلتش! الفايز:",
+  "Creator override": "تعديل المنشئ",
+  "No riddles yet.": "مفيش فوازير لسه.",
+  "Riddle sent!": "اتبتعت الفزورة!",
+  "Answer sent!": "اتبتعت الإجابة!",
+  "Verdict saved!": "تم حفظ القرار!",
+  "Write the riddle first": "اكتب الفزورة الأول",
+  "Write your answer first": "اكتب إجابتك الأول",
+  "Pick a valid person": "اختار شخص صحيح",
+  "Share a good deed": "شارك عمل خير",
+  "Share something good you did for someone on Christmas, with proof if possible.": "احكيلنا عن حاجة حلوة عملتها لحد في الكريسماس، ومعاها إثبات لو متاح.",
+  "What good thing did you do?": "إيه الحاجة الحلوة اللي عملتها؟",
+  "Proof (optional photo or video)": "إثبات (صورة أو فيديو اختياري)",
+  "Share deed": "شارك الخير",
+  "Good deed sent for approval!": "اتبتعت للموافقة!",
+  "Write what good deed you did": "اكتب العمل الخير اللي عملته",
+  "Good deeds to check": "أعمال خير للمراجعة",
+  "No good deeds yet.": "مفيش أعمال خير لسه.",
+  "Pending": "قيد المراجعة",
+  "Rejected": "مرفوض",
+  "Edit points": "تعديل النقط",
+  "New points balance": "الرصيد الجديد",
+  "Save points": "حفظ النقط",
+  "Points updated!": "تم تعديل النقط!",
+  "Points must be 0 or more": "النقط لازم تكون 0 أو أكتر",
+  "Creator only: adjust any balance to prevent cheating.": "للمنشئ فقط: عدّل أي رصيد لمنع الغش."
 });
-const ICON = { Wall: '🔥', Today: '📬', 'My tasks': '🎄', Gifts: '🎁', Suggest: '💡', Ranking: '🏆', Approve: '✅', Tasks: '📋', People: '👥', Rewards: '⭐', Profile: '⚙️', Chat: '💬' };
+const ICON = { Wall: '🔥', Today: '📬', 'My tasks': '🎄', Gifts: '🎁', Suggest: '💡', Ranking: '🏆', Approve: '✅', Tasks: '📋', People: '👥', Rewards: '⭐', Profile: '⚙️', Chat: '💬', Activities: '🎯' };
 
 
 Object.assign(AR, { "Turn on notifications": "فعّل الإشعارات", "Notifications are on": "الإشعارات شغالة", "Notifications are not supported here. On iPhone, first add the app to the Home Screen.": "الإشعارات مش متاحة هنا. على الآيفون ضيف التطبيق للشاشة الرئيسية الأول.", "Notifications were not allowed": "الإشعارات مش مسموحة", "No connection. Try again.": "مفيش اتصال. حاول تاني.", "Not allowed": "مش مسموح", "Use a name, a username of 3-20 English letters or digits, and a password of 6+ characters": "اكتب الاسم، واسم مستخدم من 3 لـ 20 حرف أو رقم إنجليزي، وكلمة مرور 6 حروف على الأقل", "One moment...": "لحظة..." });
@@ -137,9 +195,13 @@ function render() {
   <button class="main" data-a="login">${tx('Enter')} 🎁</button>
   <p class="muted">${tx('You stay logged in until you log out.')}</p></div>`; return
   }
-  const tabs = u.role === 'user' ? ['Today', 'Wall', 'Chat', 'My tasks', 'Gifts', 'Suggest', 'Ranking'] : u.role === 'admin' ? ['Today', 'My tasks', 'Wall', 'Chat', 'Gifts', 'Ranking', 'Approve', 'Tasks', 'Rewards'] : ['Today', 'My tasks', 'Wall', 'Chat', 'Gifts', 'Ranking', 'Approve', 'Tasks', 'Rewards', 'People'];
+  const tabs = u.role === 'user' ? ['Today', 'Activities', 'Wall', 'Chat', 'My tasks', 'Gifts', 'Suggest', 'Ranking'] : u.role === 'admin' ? ['Today', 'Activities', 'My tasks', 'Wall', 'Chat', 'Gifts', 'Ranking', 'Approve', 'Tasks', 'Rewards'] : ['Today', 'Activities', 'My tasks', 'Wall', 'Chat', 'Gifts', 'Ranking', 'Approve', 'Tasks', 'Rewards', 'People'];
   if (!tabs.includes(tab) && tab !== 'Profile') tab = tabs[0];
-  const n = { Approve: S.tasks.filter(k => !k.ok).length + S.runs.filter(r => r.status === 'submitted').length, Gifts: S.gifts.filter(g => (g.courier === u.id && g.status === 'courier') || (g.to === u.id && g.status === 'delivered')).length };
+  const n = {
+    Approve: S.tasks.filter(k => !k.ok).length + S.runs.filter(r => r.status === 'submitted').length + (S.goodDeeds || []).filter(g => g.status === 'pending').length,
+    Gifts: S.gifts.filter(g => (g.courier === u.id && g.status === 'courier') || (g.to === u.id && g.status === 'delivered')).length,
+    Activities: (S.riddles || []).filter(r => (r.to === u.id && r.status === 'open') || (r.from === u.id && r.status === 'answered')).length
+  };
   const tabLabel = k => k === 'Wall' ? tx('FYP') : tx(k);
   A.innerHTML = top + `<div class="hero"><div class="avatar">${avHtml(u, { user: '🧒', admin: '🧑‍🏫', creator: '🎅' }[u.role])}</div><div class="who"><h3>${tx(u.name)}</h3><div class="hero-meta"><span class="role-chip">${tx(u.role)}</span><button class="ghost small hero-btn" data-a="tab" data-v="Profile">⚙️ ${tx('Profile')}</button></div></div><div class="wallet"><bdi>${au(u.bal)}</bdi><small>${tx('Aurels')} · AUR</small></div></div>
  <div class="grid">${view(u)}</div>
@@ -220,9 +282,53 @@ function view(u) {
     return h;
   }
   if (tab === 'Approve') {
-    const p = S.tasks.filter(k => !k.ok), s = S.runs.filter(r => r.status === 'submitted');
+    const p = S.tasks.filter(k => !k.ok), s = S.runs.filter(r => r.status === 'submitted'), gd = (S.goodDeeds || []).filter(g => g.status === 'pending');
     return sec('Suggested tasks') + (p.map(k => card(`<b>${tx(k.title)}</b> · ${tx('by')} ${tx(user(k.by).name)}${k.forUser ? ` · 🎯 ${tx('Send to')} <b>${tx(user(k.forUser).name)}</b>` : ''}<p>${tx(k.desc)}</p><label>${tx('Reward')}<select id="r${k.id}">${rewOpts(k.reward)}</select></label><label>${tx('Hours')}<input id="h${k.id}" type="number" min="1" value="${k.hours}"></label><button class="alt" data-a="okTask" data-v="${k.id}">${tx('Approve')}</button><button class="ghost" data-a="noTask" data-v="${k.id}">${tx('Reject')}</button>`)).join('') || empty('Nothing waiting.')) +
-      sec('Proof to check') + (s.map(r => card(`<div class="row"><b>${tx(user(r.uid).name)}: ${tx(r.title)}</b>${badge(r.rid)}</div><p>${esc(r.note)}</p>${r.img ? `<img class="proof" alt="${tx('Proof photo')}" src="${esc(r.img)}">` : ''}${media(r.media)}<br><button class="alt" data-a="okRun" data-v="${r.id}">${tx('Approve and share on wall')}</button><button class="gold" data-a="okPrivate" data-v="${r.id}">${tx('Approve, keep proof private')}</button><button class="ghost" data-a="noRun" data-v="${r.id}">${tx('Send back')}</button>`)).join('') || empty('Nothing waiting.'));
+      sec('Proof to check') + (s.map(r => card(`<div class="row"><b>${tx(user(r.uid).name)}: ${tx(r.title)}</b>${badge(r.rid)}</div><p>${esc(r.note)}</p>${r.img ? `<img class="proof" alt="${tx('Proof photo')}" src="${esc(r.img)}">` : ''}${media(r.media)}<br><button class="alt" data-a="okRun" data-v="${r.id}">${tx('Approve and share on wall')}</button><button class="gold" data-a="okPrivate" data-v="${r.id}">${tx('Approve, keep proof private')}</button><button class="ghost" data-a="noRun" data-v="${r.id}">${tx('Send back')}</button>`)).join('') || empty('Nothing waiting.')) +
+      sec('Good deeds to check') + (gd.map(g => card(`<b>❤️ ${tx(user(g.uid).name)}</b><p>${esc(g.story)}</p>${media(g.media)}<label>${tx('Points')}<input id="gdp${g.id}" type="number" min="0" max="500" value="10"></label><button class="alt" data-a="okDeed" data-v="${g.id}">${tx('Approve')}</button><button class="ghost" data-a="noDeed" data-v="${g.id}">${tx('Reject')}</button>`)).join('') || empty('Nothing waiting.'));
+  }
+  if (tab === 'Activities') {
+    const subNav = `<div class="wide feed-filters">${[['checkin', '🤝 ' + tx('Check-in')], ['riddle', '🧩 ' + tx('Riddles')], ['deed', '❤️ ' + tx('Good deeds')]].map(([v, label]) => `<button class="${actTab === v ? 'gold' : 'ghost'}" data-a="actTab" data-v="${v}">${label}</button>`).join('')}</div>`;
+    if (actTab === 'checkin') {
+      const list = S.checkins || [];
+      const addForm = card(`${H('Check-in')}<p class="muted">${tx('Pick a name or add a new name to check on. Two people cannot take the same name.')}</p><input id="ciName" maxlength="60" placeholder="${tx('Person name to check on')}"><button class="alt" data-a="addClaimCI">${tx('Claim name')}</button>${u.role !== 'user' ? `<button class="gold" data-a="addOpenCI">${tx('Add to list')}</button>` : ''}`, 'gold-top');
+      const items = list.map(c => {
+        const isMine = c.uid === u.id, canRel = (isMine && c.status === 'claimed') || u.role !== 'user';
+        let actHtml = '';
+        if (c.status === 'open') actHtml = `<button class="alt small" data-a="claimCI" data-v="${c.id}">${tx('Claim')}</button>`;
+        else if (c.status === 'claimed' && isMine) actHtml = `<input id="cin${c.id}" maxlength="300" placeholder="${tx('Optional note (how are they doing?)')}"><button class="alt small" data-a="doneCI" data-v="${c.id}">${tx('Mark done')}</button>`;
+        if (canRel && c.status !== 'open') actHtml += `<button class="ghost small" data-a="relCI" data-v="${c.id}">${tx('Release')}</button>`;
+        if (u.role !== 'user') actHtml += `<button class="ghost small" data-a="delCI" data-v="${c.id}">✖</button>`;
+        const stLabel = c.status === 'open' ? `🟢 ${tx('Available')}` : c.status === 'claimed' ? `⏳ ${tx('Claimed by')} ${nm(c.uid)}` : `✅ ${tx('Done')} · ${nm(c.uid)}`;
+        return card(`<div class="row"><b>${esc(c.name)}</b><span class="status-pill ${c.status === 'done' ? 'done' : c.status === 'claimed' ? 'active' : ''}">${stLabel}</span></div>${c.note ? `<p class="muted" style="margin:6px 0 0">${esc(c.note)}</p>` : ''}<div>${actHtml}</div>`);
+      }).join('') || empty('No names yet. Add the first one!');
+      return subNav + addForm + items;
+    }
+    if (actTab === 'riddle') {
+      const others = S.users.filter(p => p.id !== u.id);
+      const sendForm = card(`${H('Send a riddle')}<p class="muted">${tx('If they solve it, they win the points. If not, you win the points!')}</p><label>${tx('To')}<select id="rdTo">${opts(others)}</select></label><label>${tx('Write the riddle')}<textarea id="rdQ" maxlength="400" placeholder="${tx('Write the riddle')}"></textarea></label><label>${tx('Points')}<input id="rdPts" type="number" min="1" max="500" value="10"></label><button data-a="sendRiddle">${tx('Send riddle')}</button>`, 'gold-top');
+      const items = (S.riddles || []).map(r => {
+        const isSender = r.from === u.id, isRecip = r.to === u.id, isCreator = u.role === 'creator';
+        let st = '';
+        if (r.status === 'open') st = `⏳ ${tx('Waiting for answer')}`;
+        else if (r.status === 'answered') st = `👀 ${tx('Waiting for sender to judge')}`;
+        else if (r.status === 'won') st = `✅ ${tx('Solved! Winner:')} ${nm(r.winner)}`;
+        else st = `✖️ ${tx('Not solved! Winner:')} ${nm(r.winner)}`;
+        let btns = '';
+        if (r.status === 'open' && isRecip) btns += `<textarea id="rda${r.id}" maxlength="400" placeholder="${tx('Your answer')}"></textarea><button class="alt" data-a="ansRiddle" data-v="${r.id}">${tx('Send answer')}</button>`;
+        if (r.status === 'answered' && (isSender || isCreator)) btns += `<button class="alt" data-a="jRiddleOk" data-v="${r.id}">${tx('Right (+points to solver)')}</button><button data-a="jRiddleNo" data-v="${r.id}">${tx('Wrong (+points to sender)')}</button>`;
+        if ((r.status === 'won' || r.status === 'lost') && isCreator) btns += `<div class="muted" style="margin-top:6px">🛡️ ${tx('Creator override')}</div><button class="alt small" data-a="jRiddleOk" data-v="${r.id}">${tx('Right (+points to solver)')}</button><button class="small" data-a="jRiddleNo" data-v="${r.id}">${tx('Wrong (+points to sender)')}</button>`;
+        if (isCreator || (isSender && r.status === 'open')) btns += `<button class="ghost small" data-a="delRiddle" data-v="${r.id}">✖ ${tx('Delete')}</button>`;
+        return card(`<div class="row"><span>${nm(r.from)} ➡️ ${nm(r.to)}</span><span class="pill">🧩 ${au(r.pts)}</span></div><p><b>${esc(r.question)}</b></p>${r.answer ? `<div class="muted" style="margin-bottom:6px">💬 ${tx('Your answer')}: <b>${esc(r.answer)}</b></div>` : ''}<div class="status-pill ${r.status === 'won' ? 'done' : r.status === 'lost' ? 'declined' : 'active'}">${st}</div><div>${btns}</div>`);
+      }).join('') || empty('No riddles yet.');
+      return subNav + sendForm + items;
+    }
+    const deedForm = card(`${H('Share a good deed')}<p class="muted">${tx('Share something good you did for someone on Christmas, with proof if possible.')}</p><textarea id="gdStory" maxlength="500" placeholder="${tx('What good thing did you do?')}"></textarea><label>${tx('Proof (optional photo or video)')}<input type="file" accept="image/*,video/*" multiple id="gdFile"></label><button class="alt" data-a="addDeed">${tx('Share deed')} ❤️</button>`, 'gold-top');
+    const items = (S.goodDeeds || []).map(g => {
+      const badgeSt = g.status === 'approved' ? `<span class="pill">❤️ ${au(g.pts)}</span>` : g.status === 'pending' ? `<span class="status-pill submitted">⏳ ${tx('Pending')}</span>` : `<span class="status-pill declined">✖️ ${tx('Rejected')}</span>`;
+      return card(`<div class="row"><b>${tx(user(g.uid).name)}</b>${badgeSt}</div><p>${esc(g.story)}</p>${media(g.media)}`);
+    }).join('') || empty('No good deeds yet.');
+    return subNav + deedForm + items;
   }
   if (tab === 'Tasks') return card(`${H('New task')}${taskForm(true)}<div style="margin-top:10px"><div class="muted">${tx('Ornaments guide')}</div>${rewardGuide()}</div>`, 'gold-top') + S.tasks.filter(k => k.ok).map(k => card(`<div class="row"><b>${tx(k.title)}</b>${badge(k.reward)}</div><div class="muted">${tx(k.desc)} · ${k.hours}${tx('h')}${k.forUser ? ` · 🎯 ${tx(user(k.forUser).name)}` : ''}</div><button class="ghost small" data-a="noTask" data-v="${k.id}">${tx('Remove')}</button>`)).join('');
   if (tab === 'People') {
@@ -230,7 +336,8 @@ function view(u) {
     const resetCard = manageable.length
       ? card(`${H('Reset password')}<label>${tx('Account')}<select id="rpu">${opts(manageable.map(p => ({ id: p.id, label: `${t(p.name)} (@${p.u}) · ${t(p.role)}` })))}</select></label><label>${tx('New password')}<input id="rpp" type="password" dir="ltr" autocomplete="new-password" placeholder="${tx('New password')}"></label><button class="alt" data-a="resetPass">${tx('Reset password')}</button>`)
       : card(`${H('Reset password')}<p class="muted">${tx('No accounts to reset')}</p>`);
-    return card(`${H('Add account')}<p class="muted">${tx('Username: 3-20 English letters, digits, _ or . · Password: 6+ characters')}</p><input id="pn" placeholder="${tx('Name')}"><input id="pu" placeholder="${tx('Username')}" dir="ltr" autocapitalize="none" autocomplete="off"><input id="pp" type="password" placeholder="${tx('Password')}" dir="ltr" autocomplete="new-password"><select id="pr"><option value="user">${tx('Scout')}</option><option value="admin">${tx('Admin (leader)')}</option></select><button data-a="addUser">${tx('Create')}</button>`) + resetCard + card(S.users.map(p => `<div class="row line"><span><b>${tx(p.name)}</b> <bdi>@${esc(p.u)}</bdi> · ${tx(p.role)}</span>${au(p.bal)}</div>`).join(''));
+    const ptsCard = card(`${H('Edit points')}<p class="muted">${tx('Creator only: adjust any balance to prevent cheating.')}</p><label>${tx('Account')}<select id="ebu">${opts(S.users.map(p => ({ id: p.id, label: `${t(p.name)} (@${p.u}) · ${au(p.bal)}` })))}</select></label><label>${tx('New points balance')}<input id="ebv" type="number" min="0" placeholder="0"></label><button class="gold" data-a="saveBal">${tx('Save points')}</button>`);
+    return card(`${H('Add account')}<p class="muted">${tx('Username: 3-20 English letters, digits, _ or . · Password: 6+ characters')}</p><input id="pn" placeholder="${tx('Name')}"><input id="pu" placeholder="${tx('Username')}" dir="ltr" autocapitalize="none" autocomplete="off"><input id="pp" type="password" placeholder="${tx('Password')}" dir="ltr" autocomplete="new-password"><select id="pr"><option value="user">${tx('Scout')}</option><option value="admin">${tx('Admin (leader)')}</option></select><button data-a="addUser">${tx('Create')}</button>`) + resetCard + ptsCard + card(S.users.map(p => `<div class="row line"><span><b>${tx(p.name)}</b> <bdi>@${esc(p.u)}</bdi> · ${tx(p.role)}</span>${au(p.bal)}</div>`).join(''));
   }
   if (tab === 'Chat') {
     const others = S.users.filter(p => p.id !== u.id);
@@ -445,6 +552,64 @@ const act = {
     return true
   },
   delMsg: v => rpc('delete_message', { p_id: v }),
+  actTab(v) { actTab = v; render() },
+  async addClaimCI() {
+    const name = ($('ciName')?.value || '').trim();
+    if (!name) { toast('Enter a name first'); return }
+    if (!await rpc('add_or_claim_checkin', { p_name: name })) return;
+    $('ciName').value = ''; toast('Check-in saved!'); return true
+  },
+  async addOpenCI() {
+    const name = ($('ciName')?.value || '').trim();
+    if (!name) { toast('Enter a name first'); return }
+    if (!await rpc('add_checkin_name', { p_name: name })) return;
+    $('ciName').value = ''; toast('Check-in saved!'); return true
+  },
+  claimCI: v => rpc('claim_checkin', { p_id: v }),
+  async doneCI(v) {
+    const note = ($('cin' + v)?.value || '').trim();
+    if (!await rpc('complete_checkin', { p_id: v, p_note: note })) return;
+    toast('Check-in saved!'); return true
+  },
+  relCI: v => rpc('release_checkin', { p_id: v }),
+  delCI: v => rpc('delete_checkin', { p_id: v }),
+  async sendRiddle() {
+    const to = $('rdTo')?.value || '', q = ($('rdQ')?.value || '').trim(), pts = Math.max(1, Math.min(500, Math.floor(+$('rdPts')?.value || 10)));
+    if (!q) { toast('Write the riddle first'); return }
+    if (!await rpc('send_riddle', { p_to: to, p_question: q, p_pts: pts })) return;
+    toast('Riddle sent!'); return true
+  },
+  async ansRiddle(v) {
+    const a = ($('rda' + v)?.value || '').trim();
+    if (!a) { toast('Write your answer first'); return }
+    if (!await rpc('answer_riddle', { p_id: v, p_answer: a })) return;
+    toast('Answer sent!'); return true
+  },
+  async jRiddleOk(v) { if (!await rpc('judge_riddle', { p_id: v, p_right: true })) return; toast('Verdict saved!'); return true },
+  async jRiddleNo(v) { if (!await rpc('judge_riddle', { p_id: v, p_right: false })) return; toast('Verdict saved!'); return true },
+  delRiddle: v => rpc('delete_riddle', { p_id: v }),
+  async addDeed() {
+    const story = ($('gdStory')?.value || '').trim(), input = $('gdFile');
+    if (!story) { toast('Write what good deed you did'); return }
+    const m = input && input.files.length ? await attach(input) : [];
+    if (!m) return;
+    if (!await rpc('add_good_deed', { p_story: story, p_media: m })) { await removeFiles(m); return }
+    toast('Good deed sent for approval!'); return true
+  },
+  async okDeed(v) {
+    const pts = Math.max(0, Math.min(500, Math.floor(+$('gdp' + v)?.value || 10)));
+    if (!await rpc('review_good_deed', { p_id: v, p_approve: true, p_pts: pts })) return;
+    toast('Saved'); return true
+  },
+  noDeed: v => rpc('review_good_deed', { p_id: v, p_approve: false, p_pts: 0 }),
+  async saveBal() {
+    const uid = $('ebu')?.value || '', raw = $('ebv')?.value;
+    if (raw === '' || raw === undefined) { toast('Points must be 0 or more'); return }
+    const bal = Math.floor(+raw);
+    if (Number.isNaN(bal) || bal < 0) { toast('Points must be 0 or more'); return }
+    if (!await rpc('set_balance', { p_uid: uid, p_bal: bal })) return;
+    $('ebv').value = ''; toast('Points updated!'); return true
+  },
   async notify() {
     if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) { toast('Notifications are not supported here. On iPhone, first add the app to the Home Screen.'); return }
     if (await Notification.requestPermission() !== 'granted') { toast('Notifications were not allowed'); return }
