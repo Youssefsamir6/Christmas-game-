@@ -33,6 +33,52 @@ Deno.serve(async (req) => {
     const token = authHeader.replace(/^Bearer\s+/i, '').trim();
     if (!token) return reply({ sent: 0, error: 'Not allowed' });
 
+    const body = await req.json().catch(() => null);
+
+    // Daily random task push (called by GitHub Actions using SUPABASE_SERVICE_ROLE_KEY)
+    if (body?.action === 'daily') {
+      if (token !== key) return reply({ sent: 0, error: 'Not allowed' });
+      const { data: ids, error: assignErr } = await db.rpc('assign_daily');
+      if (assignErr) return reply({ sent: 0, error: assignErr.message });
+
+      const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date());
+      const { data: waitingRows, error: waitErr } = await db
+        .from('runs')
+        .select('uid')
+        .eq('day', today)
+        .eq('status', 'offered');
+      if (waitErr) return reply({ sent: 0, error: waitErr.message });
+
+      const waiting = [...new Set((waitingRows ?? []).map((r: { uid: string }) => r.uid))];
+      const { data: subs } = waiting.length
+        ? await db.from('push_subs').select('*').in('uid', waiting)
+        : { data: [] };
+
+      const payload = JSON.stringify({
+        title: '🎄 Noelverse',
+        body: 'مهمة النهارده وصلت! · Your task for today is here!',
+      });
+
+      let sent = 0;
+      const failed: Array<{ code?: number; message: string }> = [];
+      for (const s of subs ?? []) {
+        try {
+          await webpush.sendNotification(s.sub, payload);
+          sent++;
+        } catch (err: unknown) {
+          const e = err as { statusCode?: number; message?: string; body?: string };
+          const code = e?.statusCode;
+          failed.push({ code, message: String(e?.body || e?.message || err) });
+          if (code === 404 || code === 410) {
+            await db.from('push_subs').delete().eq('endpoint', s.endpoint);
+          } else {
+            console.error('Daily push failed:', code, e?.body || e?.message);
+          }
+        }
+      }
+      return reply({ newTasks: (ids ?? []).length, waiting: waiting.length, sent, found: (subs ?? []).length, failed });
+    }
+
     const { data: { user }, error: authErr } = await db.auth.getUser(token);
     if (authErr || !user) return reply({ sent: 0, error: 'Not allowed' });
 
@@ -43,7 +89,6 @@ Deno.serve(async (req) => {
       .maybeSingle();
     if (!sender) return reply({ sent: 0, error: 'Not allowed' });
 
-    const body = await req.json().catch(() => null);
     const to = body?.to ? String(body.to) : null;
     const text = String(body?.body ?? '').trim().slice(0, 140);
     if (!text) return reply({ sent: 0 });

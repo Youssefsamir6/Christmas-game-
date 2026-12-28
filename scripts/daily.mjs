@@ -1,24 +1,24 @@
-// Gives every scout today's task, then sends the notification.
-import { createClient } from '@supabase/supabase-js';
-import webpush from 'web-push';
-const e = process.env;
-const db = createClient(e.SUPABASE_URL, e.SUPABASE_SERVICE_ROLE_KEY);
-webpush.setVapidDetails(e.VAPID_SUBJECT, e.VAPID_PUBLIC_KEY, e.VAPID_PRIVATE_KEY);
-const check = ({ data, error }) => { if (error) throw error; return data; };
-
-const ids = check(await db.rpc('assign_daily'));
-// Scouts who opened the app before this ran already have a task; remind them too if unanswered.
-const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date());
-const waiting = check(await db.from('runs').select('uid').eq('day', today).eq('status', 'offered')).map((r) => r.uid);
-const subs = waiting.length ? check(await db.from('push_subs').select('*').in('uid', waiting)) : [];
-let sent = 0;
-for (const s of subs) {
-  try {
-    await webpush.sendNotification(s.sub, JSON.stringify({ title: '🎄 Noelverse', body: 'مهمة النهارده وصلت! · Your task for today is here!' }));
-    sent++;
-  } catch (err) {
-    if ([404, 410].includes(err.statusCode)) await db.from('push_subs').delete().eq('endpoint', s.endpoint);
-    else console.error('Push failed:', err.statusCode);
-  }
+// Triggers the daily random task & push notifications via the Supabase Edge Function.
+// Only needs SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in GitHub Secrets.
+// (VAPID keys stay safely inside Supabase Edge Function Secrets.)
+const url = (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
+const key = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+if (!url || !key) {
+  throw new Error('Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY secret in GitHub Actions.');
 }
-console.log(`New tasks: ${ids.length}. Notifications sent: ${sent}.`);
+
+const res = await fetch(`${url}/functions/v1/send-chat-push`, {
+  method: 'POST',
+  headers: {
+    'Authorization': `Bearer ${key}`,
+    'apikey': key,
+    'Content-Type': 'application/json',
+  },
+  body: JSON.stringify({ action: 'daily' }),
+});
+
+const text = await res.text();
+if (!res.ok) {
+  throw new Error(`Edge function failed (${res.status}): ${text}`);
+}
+console.log('Daily result:', text);
