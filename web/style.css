@@ -637,23 +637,108 @@ nav em {
   .post-actions { padding: 9px 12px 11px; }
   .react-btn { padding: 5px 9px; font-size: 13px; }
   nav {
-    justify-content: flex-start;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
-    padding: 6px 6px max(8px, env(safe-area-inset-bottom));
+    justify-content: center;
+    padding: 6px 4px max(8px, env(safe-area-inset-bottom));
   }
-  nav::-webkit-scrollbar { display: none; }
   nav button {
-    flex: 0 0 auto;
-    min-width: 64px;
-    max-width: 92px;
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: none;
     font-size: 10.5px;
-    padding: 6px 4px;
+    padding: 6px 2px;
   }
   nav button span { font-size: 20px; }
-  nav em { inset-inline-end: 6px; min-width: 18px; height: 18px; font-size: 10px; }
+  nav em { inset-inline-end: 8%; min-width: 18px; height: 18px; font-size: 10px; }
 }
+
+/* Collapsible sidebar drawer */
+.drawer-bg {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+  z-index: 20;
+  animation: fadeIn 0.16s ease;
+}
+.drawer {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  inset-inline-end: 0;
+  width: min(290px, 82vw);
+  background: linear-gradient(180deg, #0f3629 0%, #071b14 100%);
+  border-inline-start: 2px solid var(--gold);
+  box-shadow: -8px 0 32px rgba(0, 0, 0, 0.45);
+  z-index: 21;
+  display: flex;
+  flex-direction: column;
+  padding: 14px 12px 24px;
+  animation: slideIn 0.18s ease-out;
+}
+.drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 6px 12px;
+  border-bottom: 1px dashed rgba(242, 196, 90, 0.35);
+  margin-bottom: 10px;
+}
+.drawer-head h3 { color: var(--gold); margin: 0; font-size: 20px; }
+.drawer-head button { margin: 0; }
+.drawer-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow-y: auto;
+}
+.drawer-item {
+  width: 100%;
+  margin: 0;
+  padding: 11px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--snow);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: start;
+  font-size: 15px;
+  position: relative;
+}
+.drawer-item span { font-size: 20px; line-height: 1; }
+.drawer-item b { flex: 1; font-weight: 700; }
+.drawer-item em {
+  background: var(--berry);
+  color: #fff;
+  border-radius: 99px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  display: grid;
+  place-items: center;
+  font-style: normal;
+  font-size: 12px;
+  font-weight: 800;
+}
+.drawer-item:hover { background: rgba(255, 255, 255, 0.13); }
+.drawer-item.on {
+  background: linear-gradient(160deg, #ffe08a, var(--gold));
+  color: var(--ink);
+}
+.drawer-sep {
+  height: 1px;
+  background: rgba(242, 196, 90, 0.28);
+  margin: 6px 4px;
+}
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes slideIn { from { transform: translateX(24px); opacity: 0.6; } to { transform: translateX(0); opacity: 1; } }
+html[dir="rtl"] .drawer {
+  box-shadow: 8px 0 32px rgba(0, 0, 0, 0.45);
+  animation-name: slideInRtl;
+}
+@keyframes slideInRtl { from { transform: translateX(-24px); opacity: 0.6; } to { transform: translateX(0); opacity: 1; } }
 
 /* Profile photo avatars */
 .avatar, .post-avatar, .chat-avatar { overflow: hidden; }

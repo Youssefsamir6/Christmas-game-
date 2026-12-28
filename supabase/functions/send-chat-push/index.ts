@@ -37,7 +37,15 @@ Deno.serve(async (req) => {
 
     // Daily random task push (called by GitHub Actions using SUPABASE_SERVICE_ROLE_KEY)
     if (body?.action === 'daily') {
-      if (token !== key) return reply({ sent: 0, error: 'Not allowed' });
+      const isDirectMatch = token === key;
+      let isAdminKey = isDirectMatch;
+      if (!isAdminKey) {
+        const chk = await fetch(`${url}/auth/v1/admin/users?page=1&per_page=1`, {
+          headers: { Authorization: `Bearer ${token}`, apikey: token },
+        }).catch(() => null);
+        isAdminKey = Boolean(chk && chk.ok);
+      }
+      if (!isAdminKey) return reply({ sent: 0, error: 'Not allowed' });
       const { data: ids, error: assignErr } = await db.rpc('assign_daily');
       if (assignErr) return reply({ sent: 0, error: assignErr.message });
 

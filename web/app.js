@@ -5,7 +5,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 let S = { me: null, users: [], tasks: [], runs: [], gifts: [], rewards: [], santa: {}, reactions: [], comments: [], messages: [], checkins: [], riddles: [], goodDeeds: [], lang: 'ar' };
 try { S.lang = localStorage.getItem('aurelLang') || 'ar' } catch (e) { }
-let tab = '', wall = 'all', chatMode = 'general', chatTo = null, actTab = 'checkin';
+let tab = '', wall = 'all', chatMode = 'general', chatTo = null, actTab = 'checkin', menuOpen = false;
 const openComments = new Set();
 const EMOJIS = ['🎄', '❤️', '🔥', '👏', '⭐', '😂'];
 const me = () => S.users.find(u => u.id === S.me);
@@ -171,7 +171,9 @@ Object.assign(AR, {
   "Save points": "حفظ النقط",
   "Points updated!": "تم تعديل النقط!",
   "Points must be 0 or more": "النقط لازم تكون 0 أو أكتر",
-  "Creator only: adjust any balance to prevent cheating.": "للمنشئ فقط: عدّل أي رصيد لمنع الغش."
+  "Creator only: adjust any balance to prevent cheating.": "للمنشئ فقط: عدّل أي رصيد لمنع الغش.",
+  "More": "المزيد",
+  "Close": "إغلاق"
 });
 const ICON = { Wall: '🔥', Today: '📬', 'My tasks': '🎄', Gifts: '🎁', Suggest: '💡', Ranking: '🏆', Approve: '✅', Tasks: '📋', People: '👥', Rewards: '⭐', Profile: '⚙️', Chat: '💬', Activities: '🎯' };
 
@@ -196,16 +198,21 @@ function render() {
   <p class="muted">${tx('You stay logged in until you log out.')}</p></div>`; return
   }
   const tabs = u.role === 'user' ? ['Today', 'Activities', 'Wall', 'Chat', 'My tasks', 'Gifts', 'Suggest', 'Ranking'] : u.role === 'admin' ? ['Today', 'Activities', 'My tasks', 'Wall', 'Chat', 'Gifts', 'Ranking', 'Approve', 'Tasks', 'Rewards'] : ['Today', 'Activities', 'My tasks', 'Wall', 'Chat', 'Gifts', 'Ranking', 'Approve', 'Tasks', 'Rewards', 'People'];
+  const mainTabs = ['Today', 'Activities', 'Wall', 'Chat', 'My tasks'];
+  const sideTabs = tabs.filter(k => !mainTabs.includes(k));
   if (!tabs.includes(tab) && tab !== 'Profile') tab = tabs[0];
   const n = {
     Approve: S.tasks.filter(k => !k.ok).length + S.runs.filter(r => r.status === 'submitted').length + (S.goodDeeds || []).filter(g => g.status === 'pending').length,
     Gifts: S.gifts.filter(g => (g.courier === u.id && g.status === 'courier') || (g.to === u.id && g.status === 'delivered')).length,
     Activities: (S.riddles || []).filter(r => (r.to === u.id && r.status === 'open') || (r.from === u.id && r.status === 'answered')).length
   };
+  const sideBadge = sideTabs.reduce((s, k) => s + (n[k] || 0), 0);
+  const moreActive = sideTabs.includes(tab) || tab === 'Profile';
   const tabLabel = k => k === 'Wall' ? tx('FYP') : tx(k);
+  const drawer = menuOpen ? `<div class="drawer-bg" data-a="closeMenu"></div><aside class="drawer" role="dialog" aria-label="${tx('More')}"><div class="drawer-head"><h3>🎄 ${tx('Noelverse')}</h3><button class="ghost small" data-a="closeMenu" aria-label="${tx('Close')}">✖</button></div><div class="drawer-list">${sideTabs.map(k => `<button class="drawer-item ${k === tab ? 'on' : ''}" data-a="tab" data-v="${k}"><span>${ICON[k]}</span><b>${tabLabel(k)}</b>${n[k] ? `<em>${n[k]}</em>` : ''}</button>`).join('')}<div class="drawer-sep"></div><button class="drawer-item ${tab === 'Profile' ? 'on' : ''}" data-a="tab" data-v="Profile"><span>${ICON.Profile}</span><b>${tx('Profile')}</b></button></div></aside>` : '';
   A.innerHTML = top + `<div class="hero"><div class="avatar">${avHtml(u, { user: '🧒', admin: '🧑‍🏫', creator: '🎅' }[u.role])}</div><div class="who"><h3>${tx(u.name)}</h3><div class="hero-meta"><span class="role-chip">${tx(u.role)}</span><button class="ghost small hero-btn" data-a="tab" data-v="Profile">⚙️ ${tx('Profile')}</button></div></div><div class="wallet"><bdi>${au(u.bal)}</bdi><small>${tx('Aurels')} · AUR</small></div></div>
  <div class="grid">${view(u)}</div>
- <nav>${tabs.map(k => `<button class="${k === tab ? 'on' : ''}" data-a="tab" data-v="${k}"><span>${ICON[k]}</span>${tabLabel(k)}${n[k] ? `<em>${n[k]}</em>` : ''}</button>`).join('')}</nav>`;
+ <nav>${mainTabs.map(k => `<button class="${k === tab ? 'on' : ''}" data-a="tab" data-v="${k}"><span>${ICON[k]}</span>${tabLabel(k)}${n[k] ? `<em>${n[k]}</em>` : ''}</button>`).join('')}<button class="${moreActive || menuOpen ? 'on' : ''}" data-a="toggleMenu" aria-expanded="${menuOpen}"><span>☰</span>${tx('More')}${sideBadge ? `<em>${sideBadge}</em>` : ''}</button></nav>${drawer}`;
   fill();
   const cl = document.querySelector('.chat-list'); if (cl) cl.scrollTop = cl.scrollHeight;
 }
@@ -430,7 +437,9 @@ const act = {
     await sb.auth.signOut(); urls.clear(); return true
   },
   lang() { S.lang = S.lang === 'ar' ? 'en' : 'ar'; try { localStorage.setItem('aurelLang', S.lang) } catch (e) { } render() },
-  tab(v) { tab = v; render(); return true },
+  tab(v) { tab = v; menuOpen = false; render(); return true },
+  toggleMenu() { menuOpen = !menuOpen; render() },
+  closeMenu() { menuOpen = false; render() },
   wall(v) { wall = v; render() },
   async react(v, el) { const em = el && el.dataset.e; if (!em) return; return rpc('toggle_reaction', { run: v, p_emoji: em }) },
   togCmt(v) { if (openComments.has(v)) openComments.delete(v); else openComments.add(v); render(); const inp = $('c' + v); if (inp) inp.focus() },
