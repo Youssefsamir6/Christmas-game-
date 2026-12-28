@@ -193,6 +193,18 @@ Object.assign(AR, { "Turn on notifications": "فعّل الإشعارات", "Not
 let installEvt = null;
 const isInstalled = () => (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
 const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent);
+const chatSeenKey = () => S.me ? 'nvChatSeen_' + S.me : '';
+const getChatSeen = () => { try { return Number(localStorage.getItem(chatSeenKey()) || 0) } catch (e) { return 0 } };
+const markChatSeen = () => { if (!S.me) return; const latest = (S.messages || []).reduce((m, x) => Math.max(m, x.at || 0), Date.now()); try { localStorage.setItem(chatSeenKey(), String(latest)) } catch (e) { } };
+const setBadge = count => {
+  document.title = count > 0 ? `(${count}) Noelverse` : 'Noelverse';
+  try {
+    if ('setAppBadge' in navigator) {
+      if (count > 0) navigator.setAppBadge(count).catch(() => { });
+      else if ('clearAppBadge' in navigator) navigator.clearAppBadge().catch(() => { });
+    }
+  } catch (e) { }
+};
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; render(); });
 window.addEventListener('appinstalled', () => { installEvt = null; toast('App installed!'); render(); });
 let tt; function toast(m) { const e = $('toast'); e.textContent = t(m); e.style.display = 'block'; clearTimeout(tt); tt = setTimeout(() => e.style.display = 'none', 3200) }
@@ -203,6 +215,7 @@ function render() {
   const installBtn = isInstalled() ? '' : `<button class="alt" data-a="install">📲 ${tx('Install app')}</button>`;
   const top = `<div class="bar"><h1>🎄 ${tx('Noelverse')}</h1><div class="bar-actions">${installBtn}<button class="gold" data-a="lang">${ar ? 'English' : 'العربية'}</button>${u ? `<button class="ghost" data-a="logout">${tx('Log out')}</button>` : ''}</div></div>`;
   if (!u) {
+    setBadge(0);
     A.innerHTML = top + `<div class="card login"><div class="big">🎅🎄🦌</div><h2 style="color:var(--berry);justify-content:center">${tx('Join the adventure')}</h2><div class="muted">${tx("Scouts' Christmas adventure")}</div>
   <input id="lu" placeholder="${tx('Username')}" aria-label="${tx('Username')}" autocomplete="username" dir="ltr"><input id="lp" type="password" placeholder="${tx('Password')}" aria-label="${tx('Password')}" autocomplete="current-password" dir="ltr">
   <button class="main" data-a="login">${tx('Enter')} 🎁</button>
@@ -212,12 +225,18 @@ function render() {
   const mainTabs = ['Today', 'Activities', 'Wall', 'Chat', 'My tasks'];
   const sideTabs = tabs.filter(k => !mainTabs.includes(k));
   if (!tabs.includes(tab) && tab !== 'Profile') tab = tabs[0];
+  if (tab === 'Chat') markChatSeen();
+  const lastChatSeen = getChatSeen();
   const n = {
+    Today: S.runs.filter(r => r.uid === u.id && r.status === 'offered').length,
+    Chat: (S.messages || []).filter(m => m.from !== u.id && (m.at || 0) > lastChatSeen).length,
     Approve: S.tasks.filter(k => !k.ok).length + S.runs.filter(r => r.status === 'submitted').length + (S.goodDeeds || []).filter(g => g.status === 'pending').length,
     Gifts: S.gifts.filter(g => (g.courier === u.id && g.status === 'courier') || (g.to === u.id && g.status === 'delivered')).length,
     Activities: (S.riddles || []).filter(r => (r.to === u.id && r.status === 'open') || (r.from === u.id && r.status === 'answered')).length
   };
   const sideBadge = sideTabs.reduce((s, k) => s + (n[k] || 0), 0);
+  const totalBadge = (n.Today || 0) + (n.Chat || 0) + (n.Activities || 0) + (n.Gifts || 0) + (u.role !== 'user' ? (n.Approve || 0) : 0);
+  setBadge(totalBadge);
   const moreActive = sideTabs.includes(tab) || tab === 'Profile';
   const tabLabel = k => k === 'Wall' ? tx('FYP') : tx(k);
   const drawer = menuOpen ? `<div class="drawer-bg" data-a="closeMenu"></div><aside class="drawer" role="dialog" aria-label="${tx('More')}"><div class="drawer-head"><h3>🎄 ${tx('Noelverse')}</h3><button class="ghost small" data-a="closeMenu" aria-label="${tx('Close')}">✖</button></div><div class="drawer-list">${sideTabs.map(k => `<button class="drawer-item ${k === tab ? 'on' : ''}" data-a="tab" data-v="${k}"><span>${ICON[k]}</span><b>${tabLabel(k)}</b>${n[k] ? `<em>${n[k]}</em>` : ''}</button>`).join('')}<div class="drawer-sep"></div><button class="drawer-item ${tab === 'Profile' ? 'on' : ''}" data-a="tab" data-v="Profile"><span>${ICON.Profile}</span><b>${tx('Profile')}</b></button></div></aside>` : '';
@@ -457,6 +476,7 @@ const act = {
   },
   async logout() {
     try { const reg = await navigator.serviceWorker.getRegistration(), sub = reg && await reg.pushManager.getSubscription(); if (sub) { await sb.rpc('drop_push', { p_endpoint: sub.endpoint }); await sub.unsubscribe() } } catch (e) { }
+    setBadge(0);
     await sb.auth.signOut(); urls.clear(); return true
   },
   lang() { S.lang = S.lang === 'ar' ? 'en' : 'ar'; try { localStorage.setItem('aurelLang', S.lang) } catch (e) { } render() },

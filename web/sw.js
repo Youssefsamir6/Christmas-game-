@@ -1,6 +1,12 @@
 self.addEventListener('push', (e) => {
   const d = e.data ? e.data.json() : { title: 'Noelverse', body: '' };
-  e.waitUntil(self.registration.showNotification(d.title, { body: d.body, icon: 'icon-192.png', badge: 'icon-192.png' }));
+  const tasks = [
+    self.registration.showNotification(d.title, { body: d.body, icon: 'icon-192.png', badge: 'icon-192.png' })
+  ];
+  if (self.navigator && 'setAppBadge' in self.navigator) {
+    tasks.push(self.navigator.setAppBadge().catch(() => { }));
+  }
+  e.waitUntil(Promise.all(tasks));
 });
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
