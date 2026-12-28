@@ -178,6 +178,19 @@ begin
     end if;
   else update tasks set removed=true where id=task; end if;
 end $$;
+create function edit_task(task uuid, p_title text, p_descr text, p_reward text, p_hours int) returns void language plpgsql security definer set search_path=public as $$
+begin
+  perform need('admin','creator');
+  if trim(coalesce(p_title,''))='' or trim(coalesce(p_descr,''))='' then raise exception 'Fill in the title and description'; end if;
+  if not exists(select 1 from rewards where id=p_reward) then raise exception 'Not allowed'; end if;
+  update tasks set
+    title=left(trim(p_title),60),
+    descr=left(trim(p_descr),500),
+    reward=p_reward,
+    hours=greatest(1,least(720,coalesce(p_hours,24)))
+  where id=task and not removed;
+  if not found then raise exception 'Task not found'; end if;
+end $$;
 create function set_reward(p_id text, p_pts int) returns void language plpgsql security definer set search_path=public as $$
 begin perform need('admin','creator'); update rewards set pts=p_pts where id=p_id; end $$;
 
@@ -444,7 +457,7 @@ end $$;
 -- Lock down: signed-in users call the app functions; only the server key runs the daily job.
 revoke execute on all functions in schema public from public, anon, authenticated;
 grant execute on function get_state(), answer_task(uuid,boolean), submit_proof(uuid,text,jsonb), review_run(uuid,text), add_task(text,text,text,int,uuid,boolean),
-  review_task(uuid,boolean,text,int), set_reward(text,int), send_gift(uuid,uuid,text,int,jsonb), move_gift(uuid,jsonb), draw_santa(), save_push(jsonb), drop_push(text),
+  review_task(uuid,boolean,text,int), edit_task(uuid,text,text,text,int), set_reward(text,int), send_gift(uuid,uuid,text,int,jsonb), move_gift(uuid,jsonb), draw_santa(), save_push(jsonb), drop_push(text),
   toggle_reaction(uuid,text), add_comment(uuid,text), delete_comment(uuid), update_name(text), update_avatar(text), send_message(uuid,text), delete_message(uuid),
   add_or_claim_checkin(text), add_checkin_name(text), claim_checkin(uuid), complete_checkin(uuid,text), release_checkin(uuid), delete_checkin(uuid),
   send_riddle(uuid,text,int), answer_riddle(uuid,text), judge_riddle(uuid,boolean), delete_riddle(uuid),

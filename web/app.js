@@ -5,7 +5,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 let S = { me: null, users: [], tasks: [], runs: [], gifts: [], rewards: [], santa: {}, reactions: [], comments: [], messages: [], checkins: [], riddles: [], goodDeeds: [], lang: 'ar' };
 try { S.lang = localStorage.getItem('aurelLang') || 'ar' } catch (e) { }
-let tab = '', wall = 'all', chatMode = 'general', chatTo = null, actTab = 'checkin', menuOpen = false;
+let tab = '', wall = 'all', chatMode = 'general', chatTo = null, actTab = 'checkin', menuOpen = false, editTaskId = null, taskFilter = 'all';
 const openComments = new Set();
 const EMOJIS = ['🎄', '❤️', '🔥', '👏', '⭐', '😂'];
 const me = () => S.users.find(u => u.id === S.me);
@@ -173,7 +173,18 @@ Object.assign(AR, {
   "Points must be 0 or more": "النقط لازم تكون 0 أو أكتر",
   "Creator only: adjust any balance to prevent cheating.": "للمنشئ فقط: عدّل أي رصيد لمنع الغش.",
   "More": "المزيد",
-  "Close": "إغلاق"
+  "Close": "إغلاق",
+  "All tasks": "كل المهام",
+  "All": "الكل",
+  "Daily pool": "العشوائية اليومية",
+  "Direct": "مباشرة",
+  "Edit": "تعديل",
+  "Cancel": "إلغاء",
+  "Save changes": "حفظ التعديلات",
+  "Task updated!": "تم تعديل المهمة!",
+  "Task deleted": "تم حذف المهمة",
+  "No tasks yet.": "مفيش مهام لسه.",
+  "Task not found": "المهمة مش موجودة"
 });
 const ICON = { Wall: '🔥', Today: '📬', 'My tasks': '🎄', Gifts: '🎁', Suggest: '💡', Ranking: '🏆', Approve: '✅', Tasks: '📋', People: '👥', Rewards: '⭐', Profile: '⚙️', Chat: '💬', Activities: '🎯' };
 
@@ -337,7 +348,19 @@ function view(u) {
     }).join('') || empty('No good deeds yet.');
     return subNav + deedForm + items;
   }
-  if (tab === 'Tasks') return card(`${H('New task')}${taskForm(true)}<div style="margin-top:10px"><div class="muted">${tx('Ornaments guide')}</div>${rewardGuide()}</div>`, 'gold-top') + S.tasks.filter(k => k.ok).map(k => card(`<div class="row"><b>${tx(k.title)}</b>${badge(k.reward)}</div><div class="muted">${tx(k.desc)} · ${k.hours}${tx('h')}${k.forUser ? ` · 🎯 ${tx(user(k.forUser).name)}` : ''}</div><button class="ghost small" data-a="noTask" data-v="${k.id}">${tx('Remove')}</button>`)).join('');
+  if (tab === 'Tasks') {
+    const allTasks = S.tasks.filter(k => k.ok);
+    const shown = taskFilter === 'daily' ? allTasks.filter(k => !k.forUser) : taskFilter === 'direct' ? allTasks.filter(k => k.forUser) : allTasks;
+    const filters = `<div class="wide feed-filters" style="align-items:center"><h2 style="margin:0;margin-inline-end:auto">📋 ${tx('All tasks')} (${allTasks.length})</h2>${[['all', 'All'], ['daily', 'Daily pool'], ['direct', 'Direct']].map(([v, label]) => `<button class="${taskFilter === v ? 'gold' : 'ghost'} small" data-a="taskFilter" data-v="${v}">${tx(label)}</button>`).join('')}</div>`;
+    const listHtml = shown.map(k => {
+      if (editTaskId === k.id) {
+        return card(`<h3>✏️ ${tx('Edit')}</h3><input id="et${k.id}" maxlength="60" value="${esc(k.title)}" placeholder="${tx('Task title')}"><textarea id="ed${k.id}" maxlength="500" placeholder="${tx('What should they do?')}">${esc(k.desc)}</textarea><label>${tx('Reward')}<select id="er${k.id}">${rewOpts(k.reward)}</select></label><label>${tx('Time limit (hours)')}<input id="eh${k.id}" type="number" min="1" max="720" value="${k.hours}"></label><div><button class="alt small" data-a="saveEditTask" data-v="${k.id}">${tx('Save changes')}</button><button class="ghost small" data-a="cancelEditTask">${tx('Cancel')}</button></div>`, 'gold-top');
+      }
+      const kind = k.forUser ? `🎯 ${tx('Direct')}: ${tx(user(k.forUser).name)}` : `🎲 ${tx('Daily pool')}`;
+      return card(`<div class="row"><b>${tx(k.title)}</b>${badge(k.reward)}</div><p style="margin:6px 0">${tx(k.desc)}</p><div class="muted">${kind} · ⏱ ${k.hours}${tx('h')}</div><div><button class="gold small" data-a="startEditTask" data-v="${k.id}">✏️ ${tx('Edit')}</button><button class="ghost small" data-a="noTask" data-v="${k.id}">🗑️ ${tx('Remove')}</button></div>`);
+    }).join('') || empty('No tasks yet.');
+    return card(`${H('New task')}${taskForm(true)}<div style="margin-top:10px"><div class="muted">${tx('Ornaments guide')}</div>${rewardGuide()}</div>`, 'wide gold-top') + filters + listHtml;
+  }
   if (tab === 'People') {
     const manageable = S.users.filter(p => p.role !== 'creator');
     const resetCard = manageable.length
@@ -469,7 +492,17 @@ const act = {
     toast(staff ? (p_all || p_to ? 'Task sent!' : 'Task added') : 'Sent for approval'); return true
   },
   okTask: v => rpc('review_task', { task: v, yes: true, p_reward: $('r' + v).value, p_hours: Math.max(1, Math.floor(+$('h' + v).value) || 24) }),
-  noTask: v => rpc('review_task', { task: v, yes: false }),
+  noTask: async v => { if (!await rpc('review_task', { task: v, yes: false })) return; if (editTaskId === v) editTaskId = null; toast('Task deleted'); return true },
+  taskFilter(v) { taskFilter = v; render() },
+  startEditTask(v) { editTaskId = v; render() },
+  cancelEditTask() { editTaskId = null; render() },
+  async saveEditTask(v) {
+    const title = ($('et' + v)?.value || '').trim(), descr = ($('ed' + v)?.value || '').trim();
+    const reward = $('er' + v)?.value || 'tree', hours = Math.max(1, Math.min(720, Math.floor(+$('eh' + v)?.value) || 24));
+    if (!title || !descr) { toast('Fill in the title and description'); return }
+    if (!await rpc('edit_task', { task: v, p_title: title, p_descr: descr, p_reward: reward, p_hours: hours })) return;
+    editTaskId = null; toast('Task updated!'); return true
+  },
   async gift() {
     const to = $('gto').value, c = $('gc').value || null, w = $('gw').value.trim(), a = Math.max(0, Math.floor(+$('ga').value || 0));
     if (!w) { toast('Describe the gift'); return } if (a > me().bal) { toast('You do not have that many Aurels'); return }
