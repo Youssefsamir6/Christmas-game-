@@ -248,7 +248,12 @@ Object.assign(AR, {
   "Jump": "نط",
   "Slide": "انزل",
   "Right": "يمين",
-  "Best": "أعلى"
+  "Best": "أعلى",
+  "You're offline": "إنت بدون إنترنت",
+  "Saved offline — will sync when online": "اتحفظ بدون إنترنت — هيتبعت أول ما النت يرجع",
+  "pending to sync": "مستنية المزامنة",
+  "Synced!": "تمت المزامنة!",
+  "Sync now": "زامن الآن"
 });
 const ICON = { Wall: '🔥', Today: '📬', 'My tasks': '🎄', Gifts: '🎁', Suggest: '💡', Ranking: '🏆', Approve: '✅', Tasks: '📋', People: '👥', Rewards: '⭐', Profile: '⚙️', Chat: '💬', Activities: '🎯' };
 
@@ -296,9 +301,11 @@ function render() {
   document.documentElement.lang = ar ? 'ar' : 'en'; document.documentElement.dir = ar ? 'rtl' : 'ltr';
   const installBtn = isInstalled() ? '' : `<button class="alt" data-a="install">📲 ${tx('Install app')}</button>`;
   const updateBar = updateReady ? `<div class="update-bar" role="alert"><span>🔄 ${tx('New update available!')}</span><button data-a="updateApp">${tx('Update now')}</button></div>` : '';
+  const qLen = getQueue().length;
+  const offlineBar = (!navigator.onLine || qLen > 0) ? `<div class="offline-bar" role="status"><span>📡 ${!navigator.onLine ? tx("You're offline") : tx('Sync now')}${qLen ? ` · ${qLen} ${tx('pending to sync')}` : ''}</span>${navigator.onLine && qLen ? `<button data-a="syncQueue">${tx('Sync now')}</button>` : ''}</div>` : '';
   const bellItems = u ? buildBellItems(u) : [];
   const bellBtn = u ? `<button class="ghost bell-btn" data-a="toggleBell" aria-label="${tx('Notifications')}">🔔${bellItems.length ? `<em>${bellItems.length}</em>` : ''}</button>` : '';
-  const top = `${updateBar}<div class="bar"><h1>🎄 ${tx('Noelverse')}</h1><div class="bar-actions">${bellBtn}${installBtn}<button class="gold" data-a="lang">${ar ? 'English' : 'العربية'}</button>${u ? `<button class="ghost" data-a="logout">${tx('Log out')}</button>` : ''}</div></div>`;
+  const top = `${updateBar}${offlineBar}<div class="bar"><h1>🎄 ${tx('Noelverse')}</h1><div class="bar-actions">${bellBtn}${installBtn}<button class="gold" data-a="lang">${ar ? 'English' : 'العربية'}</button>${u ? `<button class="ghost" data-a="logout">${tx('Log out')}</button>` : ''}</div></div>`;
   if (!u) {
     setBadge(0);
     A.innerHTML = top + `<div class="card login"><div class="big">🎅🎄🦌</div><h2 style="color:var(--berry);justify-content:center">${tx('Join the adventure')}</h2><div class="muted">${tx("Scouts' Christmas adventure")}</div>
@@ -723,13 +730,108 @@ async function attach(input) {
 function shrink(file) { return new Promise((ok, no) => { const i = new Image(), url = URL.createObjectURL(file); i.onload = () => { const k = Math.min(1, 900 / Math.max(i.width, i.height)), c = document.createElement('canvas'); c.width = i.width * k; c.height = i.height * k; c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); URL.revokeObjectURL(url); c.toBlob(b => b ? ok(b) : no(), 'image/jpeg', .7) }; i.onerror = no; i.src = url }) }
 
 
-async function rpc(name, args) { const { error } = await sb.rpc(name, args); if (error) { toast(error.message); return false } return true }
+const STATE_KEY = 'nvStateCache';
+const QUEUE_KEY = 'nvOfflineQueue';
+const NO_QUEUE_RPCS = new Set(['get_state', 'save_push', 'drop_push']);
+const isNetErr = err => !navigator.onLine || /failed to fetch|network|offline|timeout|fetch/i.test(String(err?.message || err || ''));
+const getQueue = () => { try { const q = JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]'); return Array.isArray(q) ? q : []; } catch (e) { return []; } };
+const saveQueue = q => { try { localStorage.setItem(QUEUE_KEY, JSON.stringify(q.slice(-100))); } catch (e) { } };
+const enqueueRpc = (name, args) => { const q = getQueue(); q.push({ name, args: args || {}, at: Date.now() }); saveQueue(q); };
+const saveStateCache = data => { try { localStorage.setItem(STATE_KEY, JSON.stringify(data)); } catch (e) { } };
+const loadStateCache = () => { try { return JSON.parse(localStorage.getItem(STATE_KEY) || 'null'); } catch (e) { return null; } };
+
+let flushing = false;
+async function flushQueue(showToast = false) {
+  if (flushing || !navigator.onLine) return 0;
+  const q = getQueue();
+  if (!q.length) return 0;
+  flushing = true;
+  let sent = 0;
+  const left = [];
+  try {
+    for (const item of q) {
+      try {
+        const { error } = await sb.rpc(item.name, item.args);
+        if (error) {
+          if (isNetErr(error)) left.push(item);
+          else console.warn('Dropped queued rpc:', item.name, error.message);
+        } else {
+          sent++;
+        }
+      } catch (e) {
+        if (isNetErr(e)) left.push(item);
+      }
+    }
+    saveQueue(left);
+    if (sent > 0 && showToast) toast('Synced!');
+  } finally {
+    flushing = false;
+  }
+  return sent;
+}
+
+async function rpc(name, args) {
+  const canQueue = !NO_QUEUE_RPCS.has(name);
+  if (canQueue && !navigator.onLine) {
+    enqueueRpc(name, args);
+    toast('Saved offline — will sync when online');
+    render();
+    return false;
+  }
+  try {
+    const { error } = await sb.rpc(name, args);
+    if (error) {
+      if (canQueue && isNetErr(error)) {
+        enqueueRpc(name, args);
+        toast('Saved offline — will sync when online');
+        render();
+        return false;
+      }
+      toast(error.message);
+      return false;
+    }
+    return true;
+  } catch (e) {
+    if (canQueue && isNetErr(e)) {
+      enqueueRpc(name, args);
+      toast('Saved offline — will sync when online');
+      render();
+      return false;
+    }
+    toast('No connection. Try again.');
+    return false;
+  }
+}
+
 let loading = 0;
 async function refresh() {
-  const n = ++loading; const { data: { session } } = await sb.auth.getSession();
+  const n = ++loading;
+  if (!navigator.onLine) {
+    const cached = loadStateCache();
+    if (cached && !S.me) { S = { ...cached, lang: S.lang }; render(); }
+    return;
+  }
+  await flushQueue(true);
+  let session = null;
+  try {
+    const res = await sb.auth.getSession();
+    session = res?.data?.session || null;
+  } catch (e) {
+    const cached = loadStateCache();
+    if (cached) { S = { ...cached, lang: S.lang }; render(); }
+    return;
+  }
   if (!session) { S = { ...S, me: null }; return render() }
   const { data, error } = await sb.rpc('get_state'); if (n !== loading) return;
-  if (error) { console.error('get_state:', error); toast(error.message || 'No connection. Try again.'); return }
+  if (error) {
+    if (isNetErr(error)) {
+      const cached = loadStateCache();
+      if (cached) { S = { ...cached, lang: S.lang }; render(); }
+      return;
+    }
+    console.error('get_state:', error); toast(error.message || 'No connection. Try again.'); return
+  }
+  saveStateCache(data);
   S = { ...data, lang: S.lang }; render()
 }
 
@@ -1076,4 +1178,9 @@ async function checkForUpdate(force = false) {
 checkForUpdate();
 setInterval(() => { if (!document.hidden) checkForUpdate(); }, 60000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) checkForUpdate(); });
+window.addEventListener('online', () => { flushQueue(true).then(() => refresh()); });
+window.addEventListener('offline', () => { render(); });
+act.syncQueue = async () => { await flushQueue(true); return true; };
+const initCached = loadStateCache();
+if (!navigator.onLine && initCached) { S = { ...initCached, lang: S.lang }; }
 render(); refresh();
