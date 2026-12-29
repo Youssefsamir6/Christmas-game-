@@ -234,7 +234,21 @@ Object.assign(AR, {
   "New task for you!": "عندك مهمة جديدة!",
   "You got a new Riddle!": "وصلتك فزورة جديدة!",
   "Riddle result is in!": "نتيجة الفزورة وصلت!",
-  "You have a Secret Gift to deliver!": "عندك هدية سرية توصلها!"
+  "You have a Secret Gift to deliver!": "عندك هدية سرية توصلها!",
+  "Sleigh Dash": "تزلج سانتا",
+  "Play": "العب",
+  "Play Now": "ابدأ اللعب",
+  "Play Again": "العب تاني",
+  "Game Over": "انتهت اللعبة",
+  "Distance": "المسافة",
+  "High Scores": "أعلى النتائج",
+  "New Best!": "رقم قياسي جديد!",
+  "Swipe or use arrows to dodge & collect ✧": "اسحب أو استخدم الأسهم للتفادي وجمع ✧",
+  "Left": "شمال",
+  "Jump": "نط",
+  "Slide": "انزل",
+  "Right": "يمين",
+  "Best": "أعلى"
 });
 const ICON = { Wall: '🔥', Today: '📬', 'My tasks': '🎄', Gifts: '🎁', Suggest: '💡', Ranking: '🏆', Approve: '✅', Tasks: '📋', People: '👥', Rewards: '⭐', Profile: '⚙️', Chat: '💬', Activities: '🎯' };
 
@@ -329,6 +343,44 @@ function render() {
  <nav>${mainTabs.map(k => `<button class="${k === tab ? 'on' : ''}" data-a="tab" data-v="${k}"><span>${ICON[k]}</span>${tabLabel(k)}${n[k] ? `<em>${n[k]}</em>` : ''}</button>`).join('')}<button class="${moreActive || menuOpen ? 'on' : ''}" data-a="toggleMenu" aria-expanded="${menuOpen}"><span>☰</span>${tx('More')}${sideBadge ? `<em>${sideBadge}</em>` : ''}</button></nav>${drawer}${bellPanel}${santaModal}`;
   fill();
   const cl = document.querySelector('.chat-list'); if (cl) cl.scrollTop = cl.scrollHeight;
+  const gcv = $('nvRunnerCanvas');
+  if (gcv && window.NoelGame) {
+    window.NoelGame.mount(gcv, {
+      onStart() {
+        const ov = $('nvGameOv'), hd = $('nvGameHud');
+        if (ov) ov.classList.add('hide');
+        if (hd) hd.classList.remove('hide');
+      },
+      onHud(d, c, m) {
+        const ds = $('nvGameDist'), cn = $('nvGameCoins'), mg = $('nvGameMag');
+        if (ds) ds.textContent = d;
+        if (cn) cn.textContent = c;
+        if (mg) {
+          if (m > 0) { mg.classList.remove('hide'); mg.textContent = '🧲 ' + m + 's'; }
+          else mg.classList.add('hide');
+        }
+      },
+      async onOver(finalDist, coins) {
+        const ov = $('nvGameOv'), hd = $('nvGameHud'), st = $('nvGameStats');
+        const tt = $('nvGameTitle'), fd = $('nvFinDist'), fc = $('nvFinCoins'), bt = $('nvGameBtn');
+        if (hd) hd.classList.add('hide');
+        if (ov) ov.classList.remove('hide');
+        if (st) st.classList.remove('hide');
+        const myBest = Number(me()?.gameBest || 0);
+        const isNew = finalDist > myBest;
+        if (tt) tt.textContent = isNew ? `🎉 ${t('New Best!')}` : `${t('Game Over')} ❄️`;
+        if (fd) fd.textContent = finalDist + ' m';
+        if (fc) fc.textContent = coins + ' ✧';
+        if (bt) bt.textContent = `${t('Play Again')} 🎁`;
+        if (isNew) {
+          await rpc('save_game_score', { p_score: finalDist });
+          await refresh();
+        }
+      }
+    });
+  } else if (window.NoelGame) {
+    window.NoelGame.unmount();
+  }
 }
 
 const avHtml = (u, fallback) => u && u.avatar ? `<img class="avatar-img" alt="${esc(u.name || '')}" data-media="${u.avatar}">` : (fallback ?? esc((u?.name || '?').slice(0, 1).toUpperCase()));
@@ -501,7 +553,38 @@ function view(u) {
       sec('Good deeds to check') + (gd.map(g => card(`<b>❤️ ${tx(user(g.uid).name)}</b><p>${esc(g.story)}</p>${media(g.media)}<label>${tx('Points')}<input id="gdp${g.id}" type="number" min="0" max="500" value="10"></label><button class="alt" data-a="okDeed" data-v="${g.id}">${tx('Approve')}</button><button class="ghost" data-a="noDeed" data-v="${g.id}">${tx('Reject')}</button>`)).join('') || empty('Nothing waiting.'));
   }
   if (tab === 'Activities') {
-    const subNav = `<div class="wide feed-filters">${[['checkin', '🤝 ' + tx('Check-in')], ['riddle', '🧩 ' + tx('Riddles')], ['deed', '❤️ ' + tx('Good deeds')]].map(([v, label]) => `<button class="${actTab === v ? 'gold' : 'ghost'}" data-a="actTab" data-v="${v}">${label}</button>`).join('')}</div>`;
+    const subNav = `<div class="wide feed-filters">${[['checkin', '🤝 ' + tx('Check-in')], ['riddle', '🧩 ' + tx('Riddles')], ['deed', '❤️ ' + tx('Good deeds')], ['game', '🎮 ' + tx('Sleigh Dash')]].map(([v, label]) => `<button class="${actTab === v ? 'gold' : 'ghost'}" data-a="actTab" data-v="${v}">${label}</button>`).join('')}</div>`;
+    if (actTab === 'game') {
+      const board = S.users.slice().sort((a, b) => (b.gameBest || 0) - (a.gameBest || 0));
+      const gameCard = `<div class="wide runner-wrap">
+        <div class="runner-box">
+          <canvas id="nvRunnerCanvas"></canvas>
+          <div id="nvGameHud" class="runner-hud hide">
+            <span class="runner-chip"><b id="nvGameDist">0</b> m</span>
+            <span id="nvGameMag" class="runner-chip mag hide">🧲</span>
+            <span class="runner-chip gold"><b id="nvGameCoins">0</b> ✧</span>
+          </div>
+          <div id="nvGameOv" class="runner-ov">
+            <div style="font-size:52px;line-height:1">🎅🛷</div>
+            <h2 id="nvGameTitle">${tx('Sleigh Dash')}</h2>
+            <p>${tx('Swipe or use arrows to dodge & collect ✧')}</p>
+            <div id="nvGameStats" class="runner-stats hide">
+              <div><small>${tx('Distance')}</small><b id="nvFinDist">0 m</b></div>
+              <div><small>${tx('Aurels')}</small><b id="nvFinCoins" style="color:var(--gold)">0 ✧</b></div>
+            </div>
+            <button id="nvGameBtn" class="gold" data-a="startGame">${tx('Play Now')} 🎄</button>
+          </div>
+        </div>
+        <div class="runner-pad">
+          <button class="ghost" data-a="gameLeft">⬅ ${tx('Left')}</button>
+          <button class="ghost" data-a="gameJump">⬆ ${tx('Jump')}</button>
+          <button class="ghost" data-a="gameSlide">⬇ ${tx('Slide')}</button>
+          <button class="ghost" data-a="gameRight">${tx('Right')} ➡</button>
+        </div>
+      </div>`;
+      const lbCard = card(`<h3>🏆 ${tx('High Scores')}</h3>${board.map((p, i) => `<div class="rank-row ${i < 3 ? 'top' + (i + 1) : ''}"><span class="rank-left"><span class="rank-pos">${['🥇', '🥈', '🥉'][i] || i + 1}</span><span class="rank-avatar">${avHtml(p)}</span><b>${tx(p.name)}</b></span><b>${p.gameBest || 0} m</b></div>`).join('')}`, 'wide gold-top');
+      return subNav + gameCard + lbCard;
+    }
     if (actTab === 'checkin') {
       const list = S.checkins || [];
       const addForm = card(`${H('Check-in')}<p class="muted">${tx('Pick a name or add a new name to check on. Two people cannot take the same name.')}</p><input id="ciName" maxlength="60" placeholder="${tx('Person name to check on')}"><button class="alt" data-a="addClaimCI">${tx('Claim name')}</button>${u.role !== 'user' ? `<button class="gold" data-a="addOpenCI">${tx('Add to list')}</button>` : ''}`, 'gold-top');
@@ -832,6 +915,11 @@ const act = {
   },
   delMsg: v => rpc('delete_message', { p_id: v }),
   actTab(v) { actTab = v; render() },
+  startGame() { if (window.NoelGame) window.NoelGame.start() },
+  gameLeft() { if (window.NoelGame) window.NoelGame.actLeft() },
+  gameRight() { if (window.NoelGame) window.NoelGame.actRight() },
+  gameJump() { if (window.NoelGame) window.NoelGame.actJump() },
+  gameSlide() { if (window.NoelGame) window.NoelGame.actSlide() },
   async addClaimCI() {
     const name = ($('ciName')?.value || '').trim();
     if (!name) { toast('Enter a name first'); return }

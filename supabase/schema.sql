@@ -1,7 +1,7 @@
 -- Noelverse database. Paste into Supabase > SQL Editor and run once.
 create table profiles(id uuid primary key references auth.users on delete cascade, username text unique not null, name text not null,
   role text not null check (role in ('creator','admin','user')), bal int not null default 0 check (bal>=0), santa uuid references profiles on delete set null,
-  avatar text);
+  avatar text, game_best int not null default 0 check (game_best>=0));
 create table rewards(id text primary key, icon text not null, name text not null, pts int not null check (pts>0), sort int not null);
 create table tasks(id uuid primary key default gen_random_uuid(), title text not null, descr text not null, reward text not null references rewards,
   hours int not null default 24 check (hours between 1 and 720), ok boolean not null default false, removed boolean not null default false,
@@ -81,7 +81,7 @@ begin
   update runs set status='expired' where status='active' and due<now();
   perform offer_task(me.id);
   return jsonb_build_object('me',me.id,'today',cairo_today(),
-   'users',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'u',case when me.role='creator' or id=me.id then username end,'name',name,'role',role,'bal',bal,'avatar',avatar)),'[]') from profiles),
+   'users',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'u',case when me.role='creator' or id=me.id then username end,'name',name,'role',role,'bal',bal,'avatar',avatar,'gameBest',game_best)),'[]') from profiles),
    'rewards',(select jsonb_agg(jsonb_build_object('id',id,'icon',icon,'name',name,'pts',pts) order by sort) from rewards),
    'tasks',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'title',title,'desc',descr,'reward',reward,'hours',hours,'ok',ok,'by',by_user,'forUser',for_user)),'[]')
             from tasks where not removed and (staff or by_user=me.id)),
@@ -481,6 +481,13 @@ begin
   delete from good_deeds where id=p_id;
 end $$;
 
+create function save_game_score(p_score int) returns void language plpgsql security definer set search_path=public as $$
+declare s int := greatest(0,least(100000,coalesce(p_score,0)));
+begin
+  perform need('user','admin','creator');
+  update profiles set game_best=greatest(game_best,s) where id=auth.uid();
+end $$;
+
 -- Lock down: signed-in users call the app functions; only the server key runs the daily job.
 revoke execute on all functions in schema public from public, anon, authenticated;
 grant execute on function get_state(), answer_task(uuid,boolean), submit_proof(uuid,text,jsonb), review_run(uuid,text), add_task(text,text,text,int,uuid,boolean),
@@ -488,7 +495,7 @@ grant execute on function get_state(), answer_task(uuid,boolean), submit_proof(u
   toggle_reaction(uuid,text), add_comment(uuid,text), delete_comment(uuid), update_name(text), update_avatar(text), send_message(uuid,text), delete_message(uuid),
   add_or_claim_checkin(text), add_checkin_name(text), claim_checkin(uuid), complete_checkin(uuid,text), release_checkin(uuid), delete_checkin(uuid),
   send_riddle(uuid,text,int), answer_riddle(uuid,text), judge_riddle(uuid,boolean), delete_riddle(uuid),
-  add_good_deed(text,jsonb), review_good_deed(uuid,boolean,int), set_balance(uuid,int), set_setting(text,text), delete_good_deed(uuid) to authenticated;
+  add_good_deed(text,jsonb), review_good_deed(uuid,boolean,int), set_balance(uuid,int), set_setting(text,text), delete_good_deed(uuid), save_game_score(int) to authenticated;
 grant execute on function assign_daily() to service_role;
 
 -- Private file storage.
