@@ -290,6 +290,8 @@ window.addEventListener('appinstalled', () => { installEvt = null; toast('App in
 let tt; function toast(m) { const e = $('toast'); e.textContent = t(m); e.style.display = 'block'; clearTimeout(tt); tt = setTimeout(() => e.style.display = 'none', 3200) }
 const left = ms => { const s = Math.max(0, Math.floor((ms - Date.now()) / 1000)); return `${Math.floor(s / 3600)}${t('h')} ${Math.floor(s / 60) % 60}${t('m')} ${s % 60}${t('s')}` };
 function render() {
+  // A refresh rebuilds the page; keep the live game so a run is not reset mid-way.
+  const liveGame = document.querySelector('#app .runner-wrap');
   const u = me(), A = $('app'), ar = S.lang === 'ar';
   document.documentElement.lang = ar ? 'ar' : 'en'; document.documentElement.dir = ar ? 'rtl' : 'ltr';
   const installBtn = isInstalled() ? '' : `<button class="alt" data-a="install">📲 ${tx('Install app')}</button>`;
@@ -344,11 +346,13 @@ function render() {
   fill();
   const cl = document.querySelector('.chat-list'); if (cl) cl.scrollTop = cl.scrollHeight;
   const gcv = $('nvRunnerCanvas');
-  if (gcv && window.NoelGame) {
+  if (gcv && liveGame && liveGame.dataset.lang === S.lang && window.NoelGame?.isMounted(liveGame.querySelector('canvas'))) {
+    gcv.closest('.runner-wrap').replaceWith(liveGame);
+  } else if (gcv && window.NoelGame) {
     window.NoelGame.mount(gcv, {
       onStart() {
         const ov = $('nvGameOv'), hd = $('nvGameHud');
-        if (ov) ov.classList.add('hide');
+        if (ov) { ov.classList.add('hide'); ov.classList.remove('over-in'); }
         if (hd) hd.classList.remove('hide');
       },
       onHud(d, c, m) {
@@ -364,7 +368,7 @@ function render() {
         const ov = $('nvGameOv'), hd = $('nvGameHud'), st = $('nvGameStats');
         const tt = $('nvGameTitle'), fd = $('nvFinDist'), fc = $('nvFinCoins'), bt = $('nvGameBtn');
         if (hd) hd.classList.add('hide');
-        if (ov) ov.classList.remove('hide');
+        if (ov) { ov.classList.remove('hide'); ov.classList.add('over-in'); }
         if (st) st.classList.remove('hide');
         const myBest = Number(me()?.gameBest || 0);
         const isNew = finalDist > myBest;
@@ -556,7 +560,7 @@ function view(u) {
     const subNav = `<div class="wide feed-filters">${[['checkin', '🤝 ' + tx('Check-in')], ['riddle', '🧩 ' + tx('Riddles')], ['deed', '❤️ ' + tx('Good deeds')], ['game', '🎮 ' + tx('Sleigh Dash')]].map(([v, label]) => `<button class="${actTab === v ? 'gold' : 'ghost'}" data-a="actTab" data-v="${v}">${label}</button>`).join('')}</div>`;
     if (actTab === 'game') {
       const board = S.users.slice().sort((a, b) => (b.gameBest || 0) - (a.gameBest || 0));
-      const gameCard = `<div class="wide runner-wrap">
+      const gameCard = `<div class="wide runner-wrap" data-lang="${S.lang}">
         <div class="runner-box">
           <canvas id="nvRunnerCanvas"></canvas>
           <div id="nvGameHud" class="runner-hud hide">
@@ -565,7 +569,6 @@ function view(u) {
             <span class="runner-chip gold"><b id="nvGameCoins">0</b> ✧</span>
           </div>
           <div id="nvGameOv" class="runner-ov">
-            <div style="font-size:52px;line-height:1">🎅🛷</div>
             <h2 id="nvGameTitle">${tx('Sleigh Dash')}</h2>
             <p>${tx('Swipe or use arrows to dodge & collect ✧')}</p>
             <div id="nvGameStats" class="runner-stats hide">
@@ -576,10 +579,10 @@ function view(u) {
           </div>
         </div>
         <div class="runner-pad">
-          <button class="ghost" data-a="gameLeft">⬅ ${tx('Left')}</button>
-          <button class="ghost" data-a="gameJump">⬆ ${tx('Jump')}</button>
-          <button class="ghost" data-a="gameSlide">⬇ ${tx('Slide')}</button>
-          <button class="ghost" data-a="gameRight">${tx('Right')} ➡</button>
+          <button class="ghost" data-g="left">⬅ ${tx('Left')}</button>
+          <button class="ghost" data-g="jump">⬆ ${tx('Jump')}</button>
+          <button class="ghost" data-g="slide">⬇ ${tx('Slide')}</button>
+          <button class="ghost" data-g="right">${tx('Right')} ➡</button>
         </div>
       </div>`;
       const lbCard = card(`<h3>🏆 ${tx('High Scores')}</h3>${board.map((p, i) => `<div class="rank-row ${i < 3 ? 'top' + (i + 1) : ''}"><span class="rank-left"><span class="rank-pos">${['🥇', '🥈', '🥉'][i] || i + 1}</span><span class="rank-avatar">${avHtml(p)}</span><b>${tx(p.name)}</b></span><b>${p.gameBest || 0} m</b></div>`).join('')}`, 'wide gold-top');
@@ -916,10 +919,6 @@ const act = {
   delMsg: v => rpc('delete_message', { p_id: v }),
   actTab(v) { actTab = v; render() },
   startGame() { if (window.NoelGame) window.NoelGame.start() },
-  gameLeft() { if (window.NoelGame) window.NoelGame.actLeft() },
-  gameRight() { if (window.NoelGame) window.NoelGame.actRight() },
-  gameJump() { if (window.NoelGame) window.NoelGame.actJump() },
-  gameSlide() { if (window.NoelGame) window.NoelGame.actSlide() },
   async addClaimCI() {
     const name = ($('ciName')?.value || '').trim();
     if (!name) { toast('Enter a name first'); return }
