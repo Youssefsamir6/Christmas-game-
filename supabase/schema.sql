@@ -34,12 +34,16 @@ create table good_deeds(id uuid primary key default gen_random_uuid(), uid uuid 
   story text not null check (length(trim(story)) between 1 and 500), media jsonb not null default '[]',
   status text not null default 'pending' check (status in ('pending','approved','rejected')),
   pts int not null default 0 check (pts >= 0), created timestamptz not null default now());
+create table settings(key text primary key, val text not null default '');
 
 -- No policies: the app can only reach the tables through the functions below.
 alter table profiles enable row level security; alter table rewards enable row level security; alter table tasks enable row level security;
 alter table runs enable row level security; alter table gifts enable row level security; alter table push_subs enable row level security;
 alter table reactions enable row level security; alter table comments enable row level security; alter table messages enable row level security;
 alter table checkins enable row level security; alter table riddles enable row level security; alter table good_deeds enable row level security;
+alter table settings enable row level security;
+
+insert into settings values ('tree_goal','50'),('announcement','') on conflict do nothing;
 
 insert into rewards values ('tree','🎄','Christmas Tree',10,1),('deer','🦌','Reindeer',20,2),('santa','🎅','Santa',35,3),('star','🌟','Golden Star',50,4);
 insert into tasks(title,descr,reward,hours,ok) values
@@ -105,7 +109,9 @@ begin
    'riddles',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'from',from_id,'to',to_id,'question',question,'answer',answer,'pts',pts,'status',status,'winner',winner_id,'at',(extract(epoch from created)*1000)::bigint) order by created desc),'[]')
            from riddles where me.role='creator' or from_id=me.id or to_id=me.id),
    'goodDeeds',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'uid',uid,'story',story,'media',media,'status',status,'pts',pts,'at',(extract(epoch from created)*1000)::bigint) order by created desc),'[]')
-           from good_deeds where status='approved' or uid=me.id or staff));
+           from good_deeds where status='approved' or uid=me.id or staff),
+   'treeGoal',coalesce((select nullif(val,'')::int from settings where key='tree_goal'),50),
+   'announcement',coalesce((select val from settings where key='announcement'),''));
 end $$;
 
 -- Accept only files that the caller uploaded.
@@ -454,6 +460,27 @@ begin
   if not found then raise exception 'User not found'; end if;
 end $$;
 
+create function set_setting(p_key text, p_val text) returns void language plpgsql security definer set search_path=public as $$
+begin
+  if p_key='tree_goal' then
+    perform need('admin','creator');
+    insert into settings(key,val) values('tree_goal',greatest(5,least(500,coalesce(nullif(trim(p_val),'')::int,50)))::text)
+      on conflict(key) do update set val=excluded.val;
+  elsif p_key='announcement' then
+    perform need('creator');
+    insert into settings(key,val) values('announcement',left(trim(coalesce(p_val,'')),300))
+      on conflict(key) do update set val=excluded.val;
+  else
+    raise exception 'Not allowed';
+  end if;
+end $$;
+
+create function delete_good_deed(p_id uuid) returns void language plpgsql security definer set search_path=public as $$
+begin
+  perform need('admin','creator');
+  delete from good_deeds where id=p_id;
+end $$;
+
 -- Lock down: signed-in users call the app functions; only the server key runs the daily job.
 revoke execute on all functions in schema public from public, anon, authenticated;
 grant execute on function get_state(), answer_task(uuid,boolean), submit_proof(uuid,text,jsonb), review_run(uuid,text), add_task(text,text,text,int,uuid,boolean),
@@ -461,7 +488,7 @@ grant execute on function get_state(), answer_task(uuid,boolean), submit_proof(u
   toggle_reaction(uuid,text), add_comment(uuid,text), delete_comment(uuid), update_name(text), update_avatar(text), send_message(uuid,text), delete_message(uuid),
   add_or_claim_checkin(text), add_checkin_name(text), claim_checkin(uuid), complete_checkin(uuid,text), release_checkin(uuid), delete_checkin(uuid),
   send_riddle(uuid,text,int), answer_riddle(uuid,text), judge_riddle(uuid,boolean), delete_riddle(uuid),
-  add_good_deed(text,jsonb), review_good_deed(uuid,boolean,int), set_balance(uuid,int) to authenticated;
+  add_good_deed(text,jsonb), review_good_deed(uuid,boolean,int), set_balance(uuid,int), set_setting(text,text), delete_good_deed(uuid) to authenticated;
 grant execute on function assign_daily() to service_role;
 
 -- Private file storage.

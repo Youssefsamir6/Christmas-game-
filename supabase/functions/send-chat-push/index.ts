@@ -128,6 +128,43 @@ Deno.serve(async (req) => {
       return reply({ sent, found: subs.length, failed });
     }
 
+    // General event push notification (task approved, riddle, gift, direct task, creator announcement)
+    if (body?.action === 'notify') {
+      const title = String(body?.title ?? '🎄 Noelverse').trim().slice(0, 80);
+      const text = String(body?.body ?? '').trim().slice(0, 180);
+      const broadcast = Boolean(body?.broadcast);
+      const targetUid = body?.to ? String(body.to) : null;
+      if (!text) return reply({ sent: 0 });
+      if (broadcast && !['admin', 'creator'].includes(sender.role)) {
+        return reply({ sent: 0, error: 'Not allowed' });
+      }
+      if (!broadcast && !targetUid) return reply({ sent: 0 });
+      let q = db.from('push_subs').select('*');
+      if (broadcast) q = q.neq('uid', sender.id);
+      else q = q.eq('uid', targetUid!);
+      const { data: subs } = await q;
+      if (!subs?.length) return reply({ sent: 0, found: 0, failed: [] });
+      const payload = JSON.stringify({ title, body: text });
+      let sent = 0;
+      const failed: Array<{ code?: number; message: string }> = [];
+      for (const s of subs) {
+        try {
+          await webpush.sendNotification(s.sub, payload);
+          sent++;
+        } catch (err: unknown) {
+          const e = err as { statusCode?: number; message?: string; body?: string };
+          const code = e?.statusCode;
+          failed.push({ code, message: String(e?.body || e?.message || err) });
+          if (code === 404 || code === 410) {
+            await db.from('push_subs').delete().eq('endpoint', s.endpoint);
+          } else {
+            console.error('Event push failed:', code, e?.body || e?.message);
+          }
+        }
+      }
+      return reply({ sent, found: subs.length, failed });
+    }
+
     const to = body?.to ? String(body.to) : null;
     const text = String(body?.body ?? '').trim().slice(0, 140);
     if (!text) return reply({ sent: 0 });

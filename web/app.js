@@ -3,9 +3,9 @@ const C = window.AUREL_CONFIG;
 const sb = window.supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY);
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
-let S = { me: null, users: [], tasks: [], runs: [], gifts: [], rewards: [], santa: {}, reactions: [], comments: [], messages: [], checkins: [], riddles: [], goodDeeds: [], lang: 'ar' };
+let S = { me: null, users: [], tasks: [], runs: [], gifts: [], rewards: [], santa: {}, reactions: [], comments: [], messages: [], checkins: [], riddles: [], goodDeeds: [], treeGoal: 50, announcement: '', lang: 'ar' };
 try { S.lang = localStorage.getItem('aurelLang') || 'ar' } catch (e) { }
-let tab = '', wall = 'all', chatMode = 'general', chatTo = null, actTab = 'checkin', menuOpen = false, editTaskId = null, taskFilter = 'all', santaStage = null;
+let tab = '', wall = 'all', chatMode = 'general', chatTo = null, actTab = 'checkin', menuOpen = false, editTaskId = null, taskFilter = 'all', santaStage = null, bellOpen = false;
 let appVersion = null, updateReady = false;
 const openComments = new Set();
 const EMOJIS = ['🎄', '❤️', '🔥', '👏', '⭐', '😂'];
@@ -199,7 +199,42 @@ Object.assign(AR, {
   "Update now": "تحدّث الآن",
   "Check for updates": "ابحث عن تحديثات",
   "You are up to date!": "إنت على آخر تحديث!",
-  "Refreshing...": "جاري التحديث..."
+  "Refreshing...": "جاري التحديث...",
+  "Troop Christmas Tree": "شجرة الكريسماس المشتركة",
+  "ornaments hung": "زينة اتعلّقت",
+  "Goal reached! Merry Christmas!": "وصلنا للهدف! كل سنة وإنتوا طيبين!",
+  "Tree goal (ornaments)": "هدف الشجرة (عدد الزينة)",
+  "Save goal": "حفظ الهدف",
+  "Goal updated!": "تم تحديث الهدف!",
+  "day streak": "يوم متواصل",
+  "Best streak": "أعلى سلسلة",
+  "My badges": "شاراتي",
+  "No badges yet. Complete tasks to unlock!": "لسه مفيش شارات. خلّص مهام علشان تفتح أول شارة!",
+  "Kindness Elf": "ملاك الخير",
+  "Riddle Master": "بطل الفوازير",
+  "Top Courier": "أفضل موصّل هدايا",
+  "Check-in Hero": "بطل الافتقاد",
+  "Streak Star": "نجم الاستمرارية",
+  "Task Champion": "بطل المهام",
+  "Announcement": "إعلان مهم",
+  "Broadcast announcement": "إعلان للكل",
+  "Write an announcement for everyone (leave empty to clear)": "اكتب إعلان يظهر لكل الكشافة (سيبه فاضي للمسح)",
+  "Post announcement": "نشر الإعلان",
+  "Clear": "مسح",
+  "Announcement posted!": "تم نشر الإعلان!",
+  "Announcement cleared": "تم مسح الإعلان",
+  "Notifications": "الإشعارات",
+  "No new notifications": "مفيش إشعارات جديدة",
+  "New task waiting for your answer": "مهمة جديدة مستنية ردك",
+  "Riddle waiting for you": "فزورة مستنية إجابتك",
+  "Secret gift waiting": "هدية سرية مستنياك",
+  "Completed": "مكتملة",
+  "Task approved!": "تمت الموافقة على مهمتك!",
+  "Good deed approved!": "تمت الموافقة على عمل الخير!",
+  "New task for you!": "عندك مهمة جديدة!",
+  "You got a new Riddle!": "وصلتك فزورة جديدة!",
+  "Riddle result is in!": "نتيجة الفزورة وصلت!",
+  "You have a Secret Gift to deliver!": "عندك هدية سرية توصلها!"
 });
 const ICON = { Wall: '🔥', Today: '📬', 'My tasks': '🎄', Gifts: '🎁', Suggest: '💡', Ranking: '🏆', Approve: '✅', Tasks: '📋', People: '👥', Rewards: '⭐', Profile: '⚙️', Chat: '💬', Activities: '🎯' };
 
@@ -245,7 +280,9 @@ function render() {
   document.documentElement.lang = ar ? 'ar' : 'en'; document.documentElement.dir = ar ? 'rtl' : 'ltr';
   const installBtn = isInstalled() ? '' : `<button class="alt" data-a="install">📲 ${tx('Install app')}</button>`;
   const updateBar = updateReady ? `<div class="update-bar" role="alert"><span>🔄 ${tx('New update available!')}</span><button data-a="updateApp">${tx('Update now')}</button></div>` : '';
-  const top = `${updateBar}<div class="bar"><h1>🎄 ${tx('Noelverse')}</h1><div class="bar-actions">${installBtn}<button class="gold" data-a="lang">${ar ? 'English' : 'العربية'}</button>${u ? `<button class="ghost" data-a="logout">${tx('Log out')}</button>` : ''}</div></div>`;
+  const bellItems = u ? buildBellItems(u) : [];
+  const bellBtn = u ? `<button class="ghost bell-btn" data-a="toggleBell" aria-label="${tx('Notifications')}">🔔${bellItems.length ? `<em>${bellItems.length}</em>` : ''}</button>` : '';
+  const top = `${updateBar}<div class="bar"><h1>🎄 ${tx('Noelverse')}</h1><div class="bar-actions">${bellBtn}${installBtn}<button class="gold" data-a="lang">${ar ? 'English' : 'العربية'}</button>${u ? `<button class="ghost" data-a="logout">${tx('Log out')}</button>` : ''}</div></div>`;
   if (!u) {
     setBadge(0);
     A.innerHTML = top + `<div class="card login"><div class="big">🎅🎄🦌</div><h2 style="color:var(--berry);justify-content:center">${tx('Join the adventure')}</h2><div class="muted">${tx("Scouts' Christmas adventure")}</div>
@@ -283,15 +320,109 @@ function render() {
       : `<div class="santa-card"><div class="santa-stars"><span>✨</span><span>🎅</span><span>✨</span></div><div class="santa-tag soft">${tx('Your Secret Santa mission')}</div><div class="santa-sub" style="margin-bottom:4px;font-weight:700">${tx('Prepare a surprise for')}</div><div class="santa-name-box santa-shine"><span class="santa-target-av">${avHtml(target)}</span><div style="text-align:start"><div class="santa-target-name">${tx(target.name)}</div><div class="santa-target-role">${tx(target.role || 'user')}</div></div></div><p class="santa-sub">${tx('Prepare a Christmas surprise for them and keep it a secret until the big reveal!')}</p><div class="santa-warn">🤫 ${tx('Shhh! Tell nobody!')}</div><button class="alt santa-btn" data-a="closeSanta">${tx('Got it! Keep it secret')} ✨</button></div>`;
     santaModal = `<div class="santa-bg" role="dialog" aria-label="${tx('Your Secret Santa mission')}"><div class="santa-confetti-layer"></div>${inner}</div>`;
   }
+  const bellPanel = bellOpen ? `<div class="drawer-bg" data-a="closeBell"></div><aside class="bell-panel" role="dialog" aria-label="${tx('Notifications')}"><div class="drawer-head"><h3>🔔 ${tx('Notifications')}</h3><button class="ghost small" data-a="closeBell" aria-label="${tx('Close')}">✖</button></div><div class="bell-list">${bellItems.map(it => `<button class="bell-item" data-a="goBell" data-v="${it.tab}"><span>${it.icon}</span><div><b>${esc(it.title)}</b>${it.sub ? `<small>${esc(it.sub)}</small>` : ''}</div></button>`).join('') || `<div class="muted" style="text-align:center;padding:18px 0">${tx('No new notifications')}</div>`}</div></aside>` : '';
+  const myStreak = calcStreak(u.id).cur;
+  const streakChip = myStreak > 0 ? `<span class="streak-chip">🔥 ${myStreak} ${tx('day streak')}</span>` : '';
   const drawer = menuOpen ? `<div class="drawer-bg" data-a="closeMenu"></div><aside class="drawer" role="dialog" aria-label="${tx('More')}"><div class="drawer-head"><h3>🎄 ${tx('Noelverse')}</h3><button class="ghost small" data-a="closeMenu" aria-label="${tx('Close')}">✖</button></div><div class="drawer-list">${sideTabs.map(k => `<button class="drawer-item ${k === tab ? 'on' : ''}" data-a="tab" data-v="${k}"><span>${ICON[k]}</span><b>${tabLabel(k)}</b>${n[k] ? `<em>${n[k]}</em>` : ''}</button>`).join('')}<div class="drawer-sep"></div><button class="drawer-item ${tab === 'Profile' ? 'on' : ''}" data-a="tab" data-v="Profile"><span>${ICON.Profile}</span><b>${tx('Profile')}</b></button></div></aside>` : '';
-  A.innerHTML = top + `<div class="hero"><div class="avatar">${avHtml(u, { user: '🧒', admin: '🧑‍🏫', creator: '🎅' }[u.role])}</div><div class="who"><h3>${tx(u.name)}</h3><div class="hero-meta"><span class="role-chip">${tx(u.role)}</span><button class="ghost small hero-btn" data-a="tab" data-v="Profile">⚙️ ${tx('Profile')}</button></div></div><div class="wallet"><bdi>${au(u.bal)}</bdi><small>${tx('Aurels')} · AUR</small></div></div>
+  A.innerHTML = top + `<div class="hero"><div class="avatar">${avHtml(u, { user: '🧒', admin: '🧑‍🏫', creator: '🎅' }[u.role])}</div><div class="who"><h3>${tx(u.name)}</h3><div class="hero-meta"><span class="role-chip">${tx(u.role)}</span>${streakChip}<button class="ghost small hero-btn" data-a="tab" data-v="Profile">⚙️ ${tx('Profile')}</button></div></div><div class="wallet"><bdi>${au(u.bal)}</bdi><small>${tx('Aurels')} · AUR</small></div></div>
  <div class="grid">${view(u)}</div>
- <nav>${mainTabs.map(k => `<button class="${k === tab ? 'on' : ''}" data-a="tab" data-v="${k}"><span>${ICON[k]}</span>${tabLabel(k)}${n[k] ? `<em>${n[k]}</em>` : ''}</button>`).join('')}<button class="${moreActive || menuOpen ? 'on' : ''}" data-a="toggleMenu" aria-expanded="${menuOpen}"><span>☰</span>${tx('More')}${sideBadge ? `<em>${sideBadge}</em>` : ''}</button></nav>${drawer}${santaModal}`;
+ <nav>${mainTabs.map(k => `<button class="${k === tab ? 'on' : ''}" data-a="tab" data-v="${k}"><span>${ICON[k]}</span>${tabLabel(k)}${n[k] ? `<em>${n[k]}</em>` : ''}</button>`).join('')}<button class="${moreActive || menuOpen ? 'on' : ''}" data-a="toggleMenu" aria-expanded="${menuOpen}"><span>☰</span>${tx('More')}${sideBadge ? `<em>${sideBadge}</em>` : ''}</button></nav>${drawer}${bellPanel}${santaModal}`;
   fill();
   const cl = document.querySelector('.chat-list'); if (cl) cl.scrollTop = cl.scrollHeight;
 }
 
 const avHtml = (u, fallback) => u && u.avatar ? `<img class="avatar-img" alt="${esc(u.name || '')}" data-media="${u.avatar}">` : (fallback ?? esc((u?.name || '?').slice(0, 1).toUpperCase()));
+
+function calcStreak(uid) {
+  const days = [...new Set(S.runs.filter(r => r.uid === uid && r.status === 'done' && r.day).map(r => String(r.day)))].sort();
+  if (!days.length) return { cur: 0, best: 0 };
+  const toNum = d => Math.floor(Date.parse(d + 'T00:00:00Z') / 86400000);
+  const nums = days.map(toNum);
+  let best = 1, run = 1;
+  for (let i = 1; i < nums.length; i++) {
+    if (nums[i] === nums[i - 1] + 1) { run++; best = Math.max(best, run); }
+    else if (nums[i] !== nums[i - 1]) run = 1;
+  }
+  const todayStr = S.today || new Date().toISOString().slice(0, 10);
+  const tNum = toNum(todayStr);
+  const last = nums[nums.length - 1];
+  let cur = 0;
+  if (last === tNum || last === tNum - 1) {
+    cur = 1;
+    for (let i = nums.length - 2; i >= 0; i--) {
+      if (nums[i] === nums[i + 1] - 1) cur++;
+      else break;
+    }
+  }
+  return { cur, best };
+}
+
+function userBadges(uid) {
+  const out = [];
+  const doneRuns = S.runs.filter(r => r.uid === uid && r.status === 'done').length;
+  const st = calcStreak(uid);
+  const deeds = (S.goodDeeds || []).filter(g => g.uid === uid && g.status === 'approved').length;
+  const rWon = (S.riddles || []).filter(r => r.winner === uid && r.status === 'won').length;
+  const delivered = S.gifts.filter(g => g.courier === uid && g.status === 'received').length;
+  const checks = (S.checkins || []).filter(c => c.uid === uid && c.status === 'done').length;
+  if (st.best >= 3) out.push({ icon: '🔥', key: 'Streak Star' });
+  if (doneRuns >= 5) out.push({ icon: '⭐', key: 'Task Champion' });
+  if (deeds >= 1) out.push({ icon: '❤️', key: 'Kindness Elf' });
+  if (rWon >= 1) out.push({ icon: '🧩', key: 'Riddle Master' });
+  if (delivered >= 1) out.push({ icon: '🛷', key: 'Top Courier' });
+  if (checks >= 1) out.push({ icon: '🤝', key: 'Check-in Hero' });
+  return out;
+}
+
+function treeProgress() {
+  const doneTasks = S.runs.filter(r => r.status === 'done').length;
+  const deeds = (S.goodDeeds || []).filter(g => g.status === 'approved').length;
+  const count = doneTasks + deeds;
+  const goal = Math.max(5, Number(S.treeGoal) || 50);
+  const pct = Math.min(100, Math.round((count / goal) * 100));
+  return { count, goal, pct };
+}
+
+function treeCard(compact = false) {
+  const { count, goal, pct } = treeProgress();
+  if (compact) {
+    return `<div class="card tree-compact wide" data-a="tab" data-v="Wall"><div class="row"><b>🎄 ${tx('Troop Christmas Tree')}</b><span class="pill">${count} / ${goal}</span></div><div class="tree-bar"><i style="width:${pct}%"></i></div><div class="muted">${pct >= 100 ? '🎉 ' + tx('Goal reached! Merry Christmas!') : `${pct}% · ${tx('ornaments hung')}`}</div></div>`;
+  }
+  const spots = [[120,56],[100,82],[140,82],[84,108],[120,104],[156,108],[70,134],[102,130],[138,130],[170,134],[60,162],[92,158],[120,160],[148,158],[180,162],[82,184],[120,186],[158,184]];
+  const cols = ['#e5484d','#f2c45a','#5eb1ef','#ff9b54','#f5f0e1'];
+  const lit = Math.min(spots.length, Math.ceil((pct / 100) * spots.length));
+  const orn = spots.map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="${i < lit ? 5.5 : 3.5}" fill="${i < lit ? cols[i % cols.length] : 'rgba(255,255,255,0.18)'}" />`).join('');
+  return `<div class="card tree-card"><div class="tree-svg-wrap"><svg viewBox="0 0 240 218" class="tree-svg">
+    <rect x="106" y="186" width="28" height="24" rx="4" fill="#6b3e26"/>
+    <polygon points="120,24 72,96 168,96" fill="#1e7a52"/>
+    <polygon points="120,62 56,140 184,140" fill="#196946"/>
+    <polygon points="120,102 42,188 198,188" fill="#14583a"/>
+    <polygon points="120,8 125,20 138,20 128,28 132,40 120,33 108,40 112,28 102,20 115,20" fill="${pct >= 100 ? '#ffe066' : '#f2c45a'}"/>
+    ${orn}
+  </svg></div><div class="tree-info"><h3>🎄 ${tx('Troop Christmas Tree')}</h3><div class="tree-count">${count} / ${goal} <small>${tx('ornaments hung')}</small></div><div class="tree-bar"><i style="width:${pct}%"></i></div>${pct >= 100 ? `<div class="tree-done">🎉 ${tx('Goal reached! Merry Christmas!')}</div>` : ''}</div></div>`;
+}
+
+function buildBellItems(u) {
+  const items = [];
+  if (S.announcement) items.push({ icon: '📢', title: t('Announcement'), sub: S.announcement, tab: 'Today' });
+  const off = S.runs.filter(r => r.uid === u.id && r.status === 'offered');
+  off.forEach(r => items.push({ icon: '📬', title: t(r.title), sub: t('New task waiting for your answer'), tab: 'Today' }));
+  (S.riddles || []).filter(r => r.to === u.id && r.status === 'open').forEach(r => items.push({ icon: '🧩', title: t('Riddle waiting for you'), sub: `${t(user(r.from).name)} · ${au(r.pts)}`, tab: 'Activities' }));
+  S.gifts.filter(g => (g.courier === u.id && g.status === 'courier') || (g.to === u.id && g.status === 'delivered')).forEach(g => items.push({ icon: '🎁', title: t('Secret gift waiting'), sub: g.what, tab: 'Gifts' }));
+  if (u.role !== 'user') {
+    const pend = S.tasks.filter(k => !k.ok).length + S.runs.filter(r => r.status === 'submitted').length + (S.goodDeeds || []).filter(g => g.status === 'pending').length;
+    if (pend > 0) items.push({ icon: '✅', title: `${pend} · ${t('Approve')}`, sub: t('Proof to check'), tab: 'Approve' });
+  }
+  return items.slice(0, 12);
+}
+
+function pushEvent(payload) {
+  sb.auth.getSession().then(({ data: { session } }) => {
+    const opts = { body: { action: 'notify', ...payload } };
+    if (session?.access_token) opts.headers = { Authorization: 'Bearer ' + session.access_token };
+    sb.functions.invoke('send-chat-push', opts).catch(() => { });
+  });
+}
 
 const card = (h, c = '') => `<div class="card ${c}">${h}</div>`;
 const opts = (l, v) => l.map(x => `<option value="${x.id}" ${x.id === v ? 'selected' : ''}>${x.label ? esc(x.label) : tx(x.name)}</option>`).join('');
@@ -335,8 +466,9 @@ function postCard(r, u) {
 function view(u) {
   const mine = S.runs.filter(r => r.uid === u.id), H = (k) => `<h3>${tx(k)}</h3>`, sec = k => `<h2>${tx(k)}</h2>`, empty = k => card(tx(k), 'wide');
   if (tab === 'Today') {
+    const annBanner = S.announcement ? `<div class="announce-bar wide"><span>📢</span><div><b>${tx('Announcement')}</b><p>${esc(S.announcement)}</p></div></div>` : '';
     const l = mine.filter(r => ['offered', 'active'].includes(r.status) || r.day === today()).reverse(), s = S.santa[u.id];
-    return (l.map(runCard).join('') || empty('No new task today. Come back tomorrow!')) + (s ? card(`<h3>🤫 ${tx('Your Secret Santa mission')}</h3>${tx('Prepare a surprise for')} ${nm(s)}. ${tx('Tell nobody!')}<br><button class="gold small" data-a="openSanta">🎁 ${tx('View Secret Santa card')}</button>`, 'red') : '') + `<div class="wide"><button class="gold" data-a="notify">🔔 ${tx('Turn on notifications')}</button></div>`;
+    return annBanner + treeCard(true) + (l.map(runCard).join('') || empty('No new task today. Come back tomorrow!')) + (s ? card(`<h3>🤫 ${tx('Your Secret Santa mission')}</h3>${tx('Prepare a surprise for')} ${nm(s)}. ${tx('Tell nobody!')}<br><button class="gold small" data-a="openSanta">🎁 ${tx('View Secret Santa card')}</button>`, 'red') : '') + `<div class="wide"><button class="gold" data-a="notify">🔔 ${tx('Turn on notifications')}</button></div>`;
   }
   if (tab === 'My tasks') {
     const done = mine.filter(r => r.status === 'done');
@@ -345,7 +477,7 @@ function view(u) {
   if (tab === 'Wall') {
     const done = S.runs.filter(r => r.status === 'done' && (u.role !== 'user' || wall === 'all' || r.uid === u.id)).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
     const filter = u.role === 'user' ? `<div class="feed-filters">${[['all', 'Everyone'], ['mine', 'Mine']].map(([v, k]) => `<button class="${wall === v ? 'gold' : 'ghost'}" data-a="wall" data-v="${v}">${tx(k)}</button>`).join('')}</div>` : '';
-    return `<div class="feed-wrap"><div class="feed-head"><h2 style="margin:0">🔥 ${tx('FYP')}</h2>${filter}</div>${done.map(r => postCard(r, u)).join('') || card(tx('No completed tasks yet.'))}</div>`;
+    return `<div class="feed-wrap">${treeCard(false)}<div class="feed-head"><h2 style="margin:0">🔥 ${tx('FYP')}</h2>${filter}</div>${done.map(r => postCard(r, u)).join('') || card(tx('No completed tasks yet.'))}</div>`;
   }
   if (tab === 'Suggest') return card(`${H('Suggest a task')}<p class="muted">${tx('A leader or the creator must approve it first.')}</p>${taskForm(false)}`) + S.tasks.filter(k => k.by === u.id).map(k => card(`<b>${tx(k.title)}</b>${k.forUser ? ` · <span class="muted">${tx('For scout')}: <b>${tx(user(k.forUser).name)}</b></span>` : ''}<div class="muted">${k.ok ? '✅ ' + tx('Approved') : '⏳ ' + tx('Waiting for approval')}</div>`)).join('');
   if (tab === 'Gifts') {
@@ -407,7 +539,8 @@ function view(u) {
     const deedForm = card(`${H('Share a good deed')}<p class="muted">${tx('Share something good you did for someone on Christmas, with proof if possible.')}</p><textarea id="gdStory" maxlength="500" placeholder="${tx('What good thing did you do?')}"></textarea><label>${tx('Proof (optional photo or video)')}<input type="file" accept="image/*,video/*" multiple id="gdFile"></label><button class="alt" data-a="addDeed">${tx('Share deed')} ❤️</button>`, 'gold-top');
     const items = (S.goodDeeds || []).map(g => {
       const badgeSt = g.status === 'approved' ? `<span class="pill">❤️ ${au(g.pts)}</span>` : g.status === 'pending' ? `<span class="status-pill submitted">⏳ ${tx('Pending')}</span>` : `<span class="status-pill declined">✖️ ${tx('Rejected')}</span>`;
-      return card(`<div class="row"><b>${tx(user(g.uid).name)}</b>${badgeSt}</div><p>${esc(g.story)}</p>${media(g.media)}`);
+      const delBtn = u.role !== 'user' ? `<button class="ghost small" data-a="delDeed" data-v="${g.id}">✖</button>` : '';
+      return card(`<div class="row"><b>${tx(user(g.uid).name)}</b><span style="display:flex;align-items:center;gap:6px">${badgeSt}${delBtn}</span></div><p>${esc(g.story)}</p>${media(g.media)}`);
     }).join('') || empty('No good deeds yet.');
     return subNav + deedForm + items;
   }
@@ -430,7 +563,8 @@ function view(u) {
       ? card(`${H('Reset password')}<label>${tx('Account')}<select id="rpu">${opts(manageable.map(p => ({ id: p.id, label: `${t(p.name)} (@${p.u}) · ${t(p.role)}` })))}</select></label><label>${tx('New password')}<input id="rpp" type="password" dir="ltr" autocomplete="new-password" placeholder="${tx('New password')}"></label><button class="alt" data-a="resetPass">${tx('Reset password')}</button>`)
       : card(`${H('Reset password')}<p class="muted">${tx('No accounts to reset')}</p>`);
     const ptsCard = card(`${H('Edit points')}<p class="muted">${tx('Creator only: adjust any balance to prevent cheating.')}</p><label>${tx('Account')}<select id="ebu">${opts(S.users.map(p => ({ id: p.id, label: `${t(p.name)} (@${p.u}) · ${au(p.bal)}` })))}</select></label><label>${tx('New points balance')}<input id="ebv" type="number" min="0" placeholder="0"></label><button class="gold" data-a="saveBal">${tx('Save points')}</button>`);
-    return card(`${H('Add account')}<p class="muted">${tx('Username: 3-20 English letters, digits, _ or . · Password: 6+ characters')}</p><input id="pn" placeholder="${tx('Name')}"><input id="pu" placeholder="${tx('Username')}" dir="ltr" autocapitalize="none" autocomplete="off"><input id="pp" type="password" placeholder="${tx('Password')}" dir="ltr" autocomplete="new-password"><select id="pr"><option value="user">${tx('Scout')}</option><option value="admin">${tx('Admin (leader)')}</option></select><button data-a="addUser">${tx('Create')}</button>`) + resetCard + ptsCard + card(S.users.map(p => `<div class="row line"><span><b>${tx(p.name)}</b> <bdi>@${esc(p.u)}</bdi> · ${tx(p.role)}</span>${au(p.bal)}</div>`).join(''));
+    const annCard = card(`${H('Broadcast announcement')}<textarea id="annIn" maxlength="300" placeholder="${tx('Write an announcement for everyone (leave empty to clear)')}">${esc(S.announcement || '')}</textarea><button class="alt" data-a="saveAnn">📢 ${tx('Post announcement')}</button>${S.announcement ? `<button class="ghost" data-a="clearAnn">${tx('Clear')}</button>` : ''}`, 'gold-top');
+    return card(`${H('Add account')}<p class="muted">${tx('Username: 3-20 English letters, digits, _ or . · Password: 6+ characters')}</p><input id="pn" placeholder="${tx('Name')}"><input id="pu" placeholder="${tx('Username')}" dir="ltr" autocapitalize="none" autocomplete="off"><input id="pp" type="password" placeholder="${tx('Password')}" dir="ltr" autocomplete="new-password"><select id="pr"><option value="user">${tx('Scout')}</option><option value="admin">${tx('Admin (leader)')}</option></select><button data-a="addUser">${tx('Create')}</button>`) + resetCard + ptsCard + annCard + card(S.users.map(p => `<div class="row line"><span><b>${tx(p.name)}</b> <bdi>@${esc(p.u)}</bdi> · ${tx(p.role)}</span>${au(p.bal)}</div>`).join(''));
   }
   if (tab === 'Chat') {
     const others = S.users.filter(p => p.id !== u.id);
@@ -449,13 +583,20 @@ function view(u) {
     return `<div class="chat-wrap">${modeBar}${peopleBar}<div class="chat-box"><h3 style="margin:0">${title}</h3><div class="chat-list">${listHtml}</div>${formHtml}</div></div>`;
   }
   if (tab === 'Profile') {
+    const st = calcStreak(u.id), bgs = userBadges(u.id);
+    const badgeHtml = bgs.length ? `<div class="badge-list">${bgs.map(b => `<span class="ornament-chip"><b>${b.icon}</b>${tx(b.key)}</span>`).join('')}</div>` : `<div class="muted">${tx('No badges yet. Complete tasks to unlock!')}</div>`;
     return card(`${H('Profile photo')}<div class="profile-pic-row"><div class="profile-avatar">${avHtml(u, { user: '🧒', admin: '🧑‍🏫', creator: '🎅' }[u.role])}</div><div style="flex:1;min-width:160px"><input type="file" accept="image/*" id="avFile"><button class="alt small" data-a="saveAvatar">${tx('Upload photo')}</button>${u.avatar ? `<button class="ghost small" data-a="clearAvatar">${tx('Remove photo')}</button>` : ''}</div></div>`, 'gold-top')
+      + card(`${H('My badges')}<div class="row" style="margin-bottom:8px"><span class="streak-chip dark">🔥 ${st.cur} ${tx('day streak')}</span><span class="muted">${tx('Best streak')}: <b>${st.best}</b></span></div>${badgeHtml}`)
       + card(`${H('Profile')}<label>${tx('Username')}<input value="${esc(u.u || '')}" dir="ltr" disabled></label><p class="muted" style="margin-top:0">🔒 ${tx('Username cannot be changed')}</p><label>${tx('Display name')}<input id="myname" maxlength="40" value="${esc(u.name)}"></label><button class="alt" data-a="saveName">${tx('Save name')}</button>`)
       + card(`${H('Change password')}<label>${tx('New password')}<input id="np1" type="password" dir="ltr" autocomplete="new-password" placeholder="${tx('New password')}"></label><label>${tx('Confirm password')}<input id="np2" type="password" dir="ltr" autocomplete="new-password" placeholder="${tx('Confirm password')}"></label><button data-a="savePass">${tx('Change password')}</button>`)
       + card(`<div class="row"><span>🔄 ${tx('Check for updates')}</span><button class="gold small" data-a="checkUpdate">${tx('Check for updates')}</button></div>`);
   }
-  if (tab === 'Rewards') return card(`${H('Ornament values')}${S.rewards.map(r => `<label>${r.icon} ${tx(r.name)} ✧<input type="number" min="1" id="v${r.id}" value="${r.pts}"></label>`).join('')}<button data-a="saveRew">${tx('Save')}</button><p class="muted">${tx('Tasks already offered use the new value when paid.')}</p>`);
-  return card(`<h3>🏆 ${tx('Ranking')}</h3>${players().sort((a, b) => b.bal - a.bal).map((p, i) => `<div class="rank-row ${i < 3 ? 'top' + (i + 1) : ''}"><span class="rank-left"><span class="rank-pos">${['🥇', '🥈', '🥉'][i] || i + 1}</span><span class="rank-avatar">${avHtml(p)}</span><b>${tx(p.name)}</b></span><b>${au(p.bal)}</b></div>`).join('')}`, 'wide gold-top');
+  if (tab === 'Rewards') return card(`${H('Ornament values')}${S.rewards.map(r => `<label>${r.icon} ${tx(r.name)} ✧<input type="number" min="1" id="v${r.id}" value="${r.pts}"></label>`).join('')}<button data-a="saveRew">${tx('Save')}</button><p class="muted">${tx('Tasks already offered use the new value when paid.')}</p>`) + card(`${H('Troop Christmas Tree')}<label>${tx('Tree goal (ornaments)')}<input id="tgIn" type="number" min="5" max="500" value="${S.treeGoal || 50}"></label><button class="alt" data-a="saveGoal">${tx('Save goal')}</button>`, 'gold-top');
+  return card(`<h3>🏆 ${tx('Ranking')}</h3>${players().sort((a, b) => b.bal - a.bal).map((p, i) => {
+    const st = calcStreak(p.id).cur, bgs = userBadges(p.id);
+    const icons = bgs.map(b => `<span title="${tx(b.key)}">${b.icon}</span>`).join('');
+    return `<div class="rank-row ${i < 3 ? 'top' + (i + 1) : ''}"><span class="rank-left"><span class="rank-pos">${['🥇', '🥈', '🥉'][i] || i + 1}</span><span class="rank-avatar">${avHtml(p)}</span><span class="rank-who"><b>${tx(p.name)}</b><small class="rank-badges">${st > 0 ? `🔥${st} ` : ''}${icons}</small></span></span><b>${au(p.bal)}</b></div>`;
+  }).join('')}`, 'wide gold-top');
 }
 const rewOpts = v => opts(S.rewards.map(r => ({ id: r.id, label: `${r.icon} ${t(r.name)} · ${au(r.pts)}` })), v);
 const taskForm = full => {
@@ -525,9 +666,12 @@ const act = {
     await sb.auth.signOut(); urls.clear(); return true
   },
   lang() { S.lang = S.lang === 'ar' ? 'en' : 'ar'; try { localStorage.setItem('aurelLang', S.lang) } catch (e) { } render() },
-  tab(v) { tab = v; menuOpen = false; render(); return true },
-  toggleMenu() { menuOpen = !menuOpen; render() },
+  tab(v) { tab = v; menuOpen = false; bellOpen = false; render(); return true },
+  toggleMenu() { menuOpen = !menuOpen; bellOpen = false; render() },
   closeMenu() { menuOpen = false; render() },
+  toggleBell() { bellOpen = !bellOpen; menuOpen = false; render() },
+  closeBell() { bellOpen = false; render() },
+  goBell(v) { tab = v; bellOpen = false; render(); return true },
   wall(v) { wall = v; render() },
   async react(v, el) { const em = el && el.dataset.e; if (!em) return; return rpc('toggle_reaction', { run: v, p_emoji: em }) },
   togCmt(v) { if (openComments.has(v)) openComments.delete(v); else openComments.add(v); render(); const inp = $('c' + v); if (inp) inp.focus() },
@@ -545,15 +689,29 @@ const act = {
     if (!await rpc('submit_proof', { run: v, p_note: n, p_media: m })) { await removeFiles(m); return }
     toast('Sent! A leader will check it.'); return true
   },
-  async okRun(v) { return rpc('review_run', { run: v, verdict: 'share' }) },
-  async okPrivate(v) { await removeFiles(S.runs.find(r => r.id === v).media); return rpc('review_run', { run: v, verdict: 'private' }) },
+  async okRun(v) {
+    const r = S.runs.find(x => x.id === v);
+    if (!await rpc('review_run', { run: v, verdict: 'share' })) return;
+    if (r) pushEvent({ to: r.uid, title: '✅ Noelverse', body: `${t('Task approved!')} +${au(rew(r.rid).pts)} · ${r.title}` });
+    return true
+  },
+  async okPrivate(v) {
+    const r = S.runs.find(x => x.id === v);
+    await removeFiles(r.media);
+    if (!await rpc('review_run', { run: v, verdict: 'private' })) return;
+    if (r) pushEvent({ to: r.uid, title: '✅ Noelverse', body: `${t('Task approved!')} +${au(rew(r.rid).pts)} · ${r.title}` });
+    return true
+  },
   async noRun(v) { await removeFiles(S.runs.find(r => r.id === v).media); return rpc('review_run', { run: v, verdict: 'back' }) },
   async addTask() {
     const staff = me().role !== 'user';
     const rawTo = $('tto') ? $('tto').value : '';
     const p_all = staff && rawTo === '__all__';
     const p_to = rawTo && rawTo !== '__all__' ? rawTo : null;
-    if (!await rpc('add_task', { p_title: $('tt').value, p_descr: $('td').value, p_reward: staff ? $('tr').value : 'tree', p_hours: staff ? Math.max(1, Math.floor(+$('th').value) || 24) : 24, p_to, p_all })) return;
+    const title = $('tt').value;
+    if (!await rpc('add_task', { p_title: title, p_descr: $('td').value, p_reward: staff ? $('tr').value : 'tree', p_hours: staff ? Math.max(1, Math.floor(+$('th').value) || 24) : 24, p_to, p_all })) return;
+    if (staff && p_all) pushEvent({ broadcast: true, title: '🎯 Noelverse', body: `${t('New task for you!')} ${title}` });
+    else if (staff && p_to) pushEvent({ to: p_to, title: '🎯 Noelverse', body: `${t('New task for you!')} ${title}` });
     toast(staff ? (p_all || p_to ? 'Task sent!' : 'Task added') : 'Sent for approval'); return true
   },
   okTask: v => rpc('review_task', { task: v, yes: true, p_reward: $('r' + v).value, p_hours: Math.max(1, Math.floor(+$('h' + v).value) || 24) }),
@@ -573,6 +731,7 @@ const act = {
     if (!w) { toast('Describe the gift'); return } if (a > me().bal) { toast('You do not have that many Aurels'); return }
     const m = await attach($('gf')); if (!m) return;
     if (!await rpc('send_gift', { p_to: to, p_courier: c, p_what: w, p_amt: a, p_media: m })) { await removeFiles(m); return }
+    if (c) pushEvent({ to: c, title: '🛷 Noelverse', body: t('You have a Secret Gift to deliver!') });
     toast('Your gift is on the sleigh'); return true
   },
   async delivered(v) {
@@ -697,6 +856,7 @@ const act = {
     const to = $('rdTo')?.value || '', q = ($('rdQ')?.value || '').trim(), pts = Math.max(1, Math.min(500, Math.floor(+$('rdPts')?.value || 10)));
     if (!q) { toast('Write the riddle first'); return }
     if (!await rpc('send_riddle', { p_to: to, p_question: q, p_pts: pts })) return;
+    pushEvent({ to, title: '🧩 Noelverse', body: `${t('You got a new Riddle!')} (${au(pts)})` });
     toast('Riddle sent!'); return true
   },
   async ansRiddle(v) {
@@ -705,8 +865,18 @@ const act = {
     if (!await rpc('answer_riddle', { p_id: v, p_answer: a })) return;
     toast('Answer sent!'); return true
   },
-  async jRiddleOk(v) { if (!await rpc('judge_riddle', { p_id: v, p_right: true })) return; toast('Verdict saved!'); return true },
-  async jRiddleNo(v) { if (!await rpc('judge_riddle', { p_id: v, p_right: false })) return; toast('Verdict saved!'); return true },
+  async jRiddleOk(v) {
+    const r = (S.riddles || []).find(x => x.id === v);
+    if (!await rpc('judge_riddle', { p_id: v, p_right: true })) return;
+    if (r) pushEvent({ to: r.to, title: '🧩 Noelverse', body: `${t('Riddle result is in!')} +${au(r.pts)}` });
+    toast('Verdict saved!'); return true
+  },
+  async jRiddleNo(v) {
+    const r = (S.riddles || []).find(x => x.id === v);
+    if (!await rpc('judge_riddle', { p_id: v, p_right: false })) return;
+    if (r) pushEvent({ to: r.to, title: '🧩 Noelverse', body: t('Riddle result is in!') });
+    toast('Verdict saved!'); return true
+  },
   delRiddle: v => rpc('delete_riddle', { p_id: v }),
   async addDeed() {
     const story = ($('gdStory')?.value || '').trim(), input = $('gdFile');
@@ -717,11 +887,29 @@ const act = {
     toast('Good deed sent for approval!'); return true
   },
   async okDeed(v) {
+    const g = (S.goodDeeds || []).find(x => x.id === v);
     const pts = Math.max(0, Math.min(500, Math.floor(+$('gdp' + v)?.value || 10)));
     if (!await rpc('review_good_deed', { p_id: v, p_approve: true, p_pts: pts })) return;
+    if (g) pushEvent({ to: g.uid, title: '❤️ Noelverse', body: `${t('Good deed approved!')} +${au(pts)}` });
     toast('Saved'); return true
   },
   noDeed: v => rpc('review_good_deed', { p_id: v, p_approve: false, p_pts: 0 }),
+  delDeed: v => rpc('delete_good_deed', { p_id: v }),
+  async saveGoal() {
+    const g = Math.max(5, Math.min(500, Math.floor(+$('tgIn')?.value || 50)));
+    if (!await rpc('set_setting', { p_key: 'tree_goal', p_val: String(g) })) return;
+    toast('Goal updated!'); return true
+  },
+  async saveAnn() {
+    const txt = ($('annIn')?.value || '').trim();
+    if (!await rpc('set_setting', { p_key: 'announcement', p_val: txt })) return;
+    if (txt) pushEvent({ broadcast: true, title: '📢 Noelverse', body: txt });
+    toast(txt ? 'Announcement posted!' : 'Announcement cleared'); return true
+  },
+  async clearAnn() {
+    if (!await rpc('set_setting', { p_key: 'announcement', p_val: '' })) return;
+    toast('Announcement cleared'); return true
+  },
   async saveBal() {
     const uid = $('ebu')?.value || '', raw = $('ebv')?.value;
     if (raw === '' || raw === undefined) { toast('Points must be 0 or more'); return }
