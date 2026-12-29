@@ -97,6 +97,37 @@ Deno.serve(async (req) => {
       .maybeSingle();
     if (!sender) return reply({ sent: 0, error: 'Not allowed' });
 
+    // Secret Santa draw push notification to everyone (admin or creator only)
+    if (body?.action === 'santa') {
+      if (!['admin', 'creator'].includes(sender.role)) {
+        return reply({ sent: 0, error: 'Not allowed' });
+      }
+      const { data: subs } = await db.from('push_subs').select('*');
+      if (!subs?.length) return reply({ sent: 0, found: 0, failed: [] });
+      const payload = JSON.stringify({
+        title: '🎄 Noelverse',
+        body: 'مهمة بابا نويل السري وصلت! افتح التطبيق واعرف الاسم 🎁 · Your Secret Santa mission is ready! Open the app to reveal your name 🎁',
+      });
+      let sent = 0;
+      const failed: Array<{ code?: number; message: string }> = [];
+      for (const s of subs) {
+        try {
+          await webpush.sendNotification(s.sub, payload);
+          sent++;
+        } catch (err: unknown) {
+          const e = err as { statusCode?: number; message?: string; body?: string };
+          const code = e?.statusCode;
+          failed.push({ code, message: String(e?.body || e?.message || err) });
+          if (code === 404 || code === 410) {
+            await db.from('push_subs').delete().eq('endpoint', s.endpoint);
+          } else {
+            console.error('Santa push failed:', code, e?.body || e?.message);
+          }
+        }
+      }
+      return reply({ sent, found: subs.length, failed });
+    }
+
     const to = body?.to ? String(body.to) : null;
     const text = String(body?.body ?? '').trim().slice(0, 140);
     if (!text) return reply({ sent: 0 });

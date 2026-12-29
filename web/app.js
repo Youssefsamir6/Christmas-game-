@@ -5,7 +5,8 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 let S = { me: null, users: [], tasks: [], runs: [], gifts: [], rewards: [], santa: {}, reactions: [], comments: [], messages: [], checkins: [], riddles: [], goodDeeds: [], lang: 'ar' };
 try { S.lang = localStorage.getItem('aurelLang') || 'ar' } catch (e) { }
-let tab = '', wall = 'all', chatMode = 'general', chatTo = null, actTab = 'checkin', menuOpen = false, editTaskId = null, taskFilter = 'all';
+let tab = '', wall = 'all', chatMode = 'general', chatTo = null, actTab = 'checkin', menuOpen = false, editTaskId = null, taskFilter = 'all', santaStage = null;
+let appVersion = null, updateReady = false;
 const openComments = new Set();
 const EMOJIS = ['🎄', '❤️', '🔥', '👏', '⭐', '😂'];
 const me = () => S.users.find(u => u.id === S.me);
@@ -184,7 +185,21 @@ Object.assign(AR, {
   "Task updated!": "تم تعديل المهمة!",
   "Task deleted": "تم حذف المهمة",
   "No tasks yet.": "مفيش مهام لسه.",
-  "Task not found": "المهمة مش موجودة"
+  "Task not found": "المهمة مش موجودة",
+  "SECRET MISSION": "مهمة سرية",
+  "You have a Secret Santa task!": "عندك مهمة بابا نويل سري!",
+  "Tap the gift box to reveal who you are surprising this Christmas.": "اضغط على صندوق الهدية علشان تعرف هتفاجئ مين الكريسماس ده.",
+  "Unwrap my mission": "افتح هديتي",
+  "Prepare a Christmas surprise for them and keep it a secret until the big reveal!": "حضّرلهم مفاجأة حلوة للكريسماس وخليها سر لحد وقت المفاجأة!",
+  "Shhh! Tell nobody!": "ششش! متقولش لحد!",
+  "Got it! Keep it secret": "تمام! هحفظ السر",
+  "View Secret Santa card": "افتح كارت بابا نويل السري",
+  "Secret Santa draw complete! Notifications sent.": "اتعملت القرعة واتبتعت الإشعارات للكل!",
+  "New update available!": "في تحديث جديد متاح!",
+  "Update now": "تحدّث الآن",
+  "Check for updates": "ابحث عن تحديثات",
+  "You are up to date!": "إنت على آخر تحديث!",
+  "Refreshing...": "جاري التحديث..."
 });
 const ICON = { Wall: '🔥', Today: '📬', 'My tasks': '🎄', Gifts: '🎁', Suggest: '💡', Ranking: '🏆', Approve: '✅', Tasks: '📋', People: '👥', Rewards: '⭐', Profile: '⚙️', Chat: '💬', Activities: '🎯' };
 
@@ -196,6 +211,22 @@ const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent);
 const chatSeenKey = () => S.me ? 'nvChatSeen_' + S.me : '';
 const getChatSeen = () => { try { return Number(localStorage.getItem(chatSeenKey()) || 0) } catch (e) { return 0 } };
 const markChatSeen = () => { if (!S.me) return; const latest = (S.messages || []).reduce((m, x) => Math.max(m, x.at || 0), Date.now()); try { localStorage.setItem(chatSeenKey(), String(latest)) } catch (e) { } };
+const santaSeenKey = () => S.me ? 'nvSantaSeen_' + S.me : '';
+const getSantaSeen = () => { try { return localStorage.getItem(santaSeenKey()) || '' } catch (e) { return '' } };
+const markSantaSeen = targetId => { if (!S.me || !targetId) return; try { localStorage.setItem(santaSeenKey(), targetId) } catch (e) { } };
+function burstSantaConfetti() {
+  const layer = document.querySelector('.santa-confetti-layer');
+  if (!layer) return;
+  layer.innerHTML = '';
+  const colors = ['#f2c45a', '#e5484d', '#4cc38a', '#fcf8ef', '#ff9b54'];
+  for (let i = 0; i < 36; i++) {
+    const el = document.createElement('i');
+    el.className = 'santa-confetti';
+    const size = 6 + Math.random() * 6;
+    el.style.cssText = `left:${Math.random() * 100}%;width:${size}px;height:${size * 0.65}px;background:${colors[i % colors.length]};animation-duration:${1.6 + Math.random() * 1.4}s;animation-delay:${Math.random() * 0.25}s`;
+    layer.append(el);
+  }
+}
 const setBadge = count => {
   document.title = count > 0 ? `(${count}) Noelverse` : 'Noelverse';
   try {
@@ -213,7 +244,8 @@ function render() {
   const u = me(), A = $('app'), ar = S.lang === 'ar';
   document.documentElement.lang = ar ? 'ar' : 'en'; document.documentElement.dir = ar ? 'rtl' : 'ltr';
   const installBtn = isInstalled() ? '' : `<button class="alt" data-a="install">📲 ${tx('Install app')}</button>`;
-  const top = `<div class="bar"><h1>🎄 ${tx('Noelverse')}</h1><div class="bar-actions">${installBtn}<button class="gold" data-a="lang">${ar ? 'English' : 'العربية'}</button>${u ? `<button class="ghost" data-a="logout">${tx('Log out')}</button>` : ''}</div></div>`;
+  const updateBar = updateReady ? `<div class="update-bar" role="alert"><span>🔄 ${tx('New update available!')}</span><button data-a="updateApp">${tx('Update now')}</button></div>` : '';
+  const top = `${updateBar}<div class="bar"><h1>🎄 ${tx('Noelverse')}</h1><div class="bar-actions">${installBtn}<button class="gold" data-a="lang">${ar ? 'English' : 'العربية'}</button>${u ? `<button class="ghost" data-a="logout">${tx('Log out')}</button>` : ''}</div></div>`;
   if (!u) {
     setBadge(0);
     A.innerHTML = top + `<div class="card login"><div class="big">🎅🎄🦌</div><h2 style="color:var(--berry);justify-content:center">${tx('Join the adventure')}</h2><div class="muted">${tx("Scouts' Christmas adventure")}</div>
@@ -239,10 +271,22 @@ function render() {
   setBadge(totalBadge);
   const moreActive = sideTabs.includes(tab) || tab === 'Profile';
   const tabLabel = k => k === 'Wall' ? tx('FYP') : tx(k);
+  const mySanta = S.santa && S.santa[u.id];
+  if (mySanta && santaStage === null && getSantaSeen() !== mySanta) {
+    santaStage = 'wrapped';
+  }
+  let santaModal = '';
+  if (mySanta && santaStage) {
+    const target = user(mySanta);
+    const inner = santaStage === 'wrapped'
+      ? `<div class="santa-card"><div class="santa-tag">${tx('SECRET MISSION')}</div><div><div class="santa-gift" data-a="unwrapSanta">🎁</div></div><h2>${tx('You have a Secret Santa task!')}</h2><p class="santa-sub">${tx('Tap the gift box to reveal who you are surprising this Christmas.')}</p><button class="gold santa-btn santa-shine" data-a="unwrapSanta">${tx('Unwrap my mission')} 🎁</button></div>`
+      : `<div class="santa-card"><div class="santa-stars"><span>✨</span><span>🎅</span><span>✨</span></div><div class="santa-tag soft">${tx('Your Secret Santa mission')}</div><div class="santa-sub" style="margin-bottom:4px;font-weight:700">${tx('Prepare a surprise for')}</div><div class="santa-name-box santa-shine"><span class="santa-target-av">${avHtml(target)}</span><div style="text-align:start"><div class="santa-target-name">${tx(target.name)}</div><div class="santa-target-role">${tx(target.role || 'user')}</div></div></div><p class="santa-sub">${tx('Prepare a Christmas surprise for them and keep it a secret until the big reveal!')}</p><div class="santa-warn">🤫 ${tx('Shhh! Tell nobody!')}</div><button class="alt santa-btn" data-a="closeSanta">${tx('Got it! Keep it secret')} ✨</button></div>`;
+    santaModal = `<div class="santa-bg" role="dialog" aria-label="${tx('Your Secret Santa mission')}"><div class="santa-confetti-layer"></div>${inner}</div>`;
+  }
   const drawer = menuOpen ? `<div class="drawer-bg" data-a="closeMenu"></div><aside class="drawer" role="dialog" aria-label="${tx('More')}"><div class="drawer-head"><h3>🎄 ${tx('Noelverse')}</h3><button class="ghost small" data-a="closeMenu" aria-label="${tx('Close')}">✖</button></div><div class="drawer-list">${sideTabs.map(k => `<button class="drawer-item ${k === tab ? 'on' : ''}" data-a="tab" data-v="${k}"><span>${ICON[k]}</span><b>${tabLabel(k)}</b>${n[k] ? `<em>${n[k]}</em>` : ''}</button>`).join('')}<div class="drawer-sep"></div><button class="drawer-item ${tab === 'Profile' ? 'on' : ''}" data-a="tab" data-v="Profile"><span>${ICON.Profile}</span><b>${tx('Profile')}</b></button></div></aside>` : '';
   A.innerHTML = top + `<div class="hero"><div class="avatar">${avHtml(u, { user: '🧒', admin: '🧑‍🏫', creator: '🎅' }[u.role])}</div><div class="who"><h3>${tx(u.name)}</h3><div class="hero-meta"><span class="role-chip">${tx(u.role)}</span><button class="ghost small hero-btn" data-a="tab" data-v="Profile">⚙️ ${tx('Profile')}</button></div></div><div class="wallet"><bdi>${au(u.bal)}</bdi><small>${tx('Aurels')} · AUR</small></div></div>
  <div class="grid">${view(u)}</div>
- <nav>${mainTabs.map(k => `<button class="${k === tab ? 'on' : ''}" data-a="tab" data-v="${k}"><span>${ICON[k]}</span>${tabLabel(k)}${n[k] ? `<em>${n[k]}</em>` : ''}</button>`).join('')}<button class="${moreActive || menuOpen ? 'on' : ''}" data-a="toggleMenu" aria-expanded="${menuOpen}"><span>☰</span>${tx('More')}${sideBadge ? `<em>${sideBadge}</em>` : ''}</button></nav>${drawer}`;
+ <nav>${mainTabs.map(k => `<button class="${k === tab ? 'on' : ''}" data-a="tab" data-v="${k}"><span>${ICON[k]}</span>${tabLabel(k)}${n[k] ? `<em>${n[k]}</em>` : ''}</button>`).join('')}<button class="${moreActive || menuOpen ? 'on' : ''}" data-a="toggleMenu" aria-expanded="${menuOpen}"><span>☰</span>${tx('More')}${sideBadge ? `<em>${sideBadge}</em>` : ''}</button></nav>${drawer}${santaModal}`;
   fill();
   const cl = document.querySelector('.chat-list'); if (cl) cl.scrollTop = cl.scrollHeight;
 }
@@ -292,7 +336,7 @@ function view(u) {
   const mine = S.runs.filter(r => r.uid === u.id), H = (k) => `<h3>${tx(k)}</h3>`, sec = k => `<h2>${tx(k)}</h2>`, empty = k => card(tx(k), 'wide');
   if (tab === 'Today') {
     const l = mine.filter(r => ['offered', 'active'].includes(r.status) || r.day === today()).reverse(), s = S.santa[u.id];
-    return (l.map(runCard).join('') || empty('No new task today. Come back tomorrow!')) + (s ? card(`<h3>🤫 ${tx('Your Secret Santa mission')}</h3>${tx('Prepare a surprise for')} ${nm(s)}. ${tx('Tell nobody!')}`, 'red') : '') + `<div class="wide"><button class="gold" data-a="notify">🔔 ${tx('Turn on notifications')}</button></div>`;
+    return (l.map(runCard).join('') || empty('No new task today. Come back tomorrow!')) + (s ? card(`<h3>🤫 ${tx('Your Secret Santa mission')}</h3>${tx('Prepare a surprise for')} ${nm(s)}. ${tx('Tell nobody!')}<br><button class="gold small" data-a="openSanta">🎁 ${tx('View Secret Santa card')}</button>`, 'red') : '') + `<div class="wide"><button class="gold" data-a="notify">🔔 ${tx('Turn on notifications')}</button></div>`;
   }
   if (tab === 'My tasks') {
     const done = mine.filter(r => r.status === 'done');
@@ -407,7 +451,8 @@ function view(u) {
   if (tab === 'Profile') {
     return card(`${H('Profile photo')}<div class="profile-pic-row"><div class="profile-avatar">${avHtml(u, { user: '🧒', admin: '🧑‍🏫', creator: '🎅' }[u.role])}</div><div style="flex:1;min-width:160px"><input type="file" accept="image/*" id="avFile"><button class="alt small" data-a="saveAvatar">${tx('Upload photo')}</button>${u.avatar ? `<button class="ghost small" data-a="clearAvatar">${tx('Remove photo')}</button>` : ''}</div></div>`, 'gold-top')
       + card(`${H('Profile')}<label>${tx('Username')}<input value="${esc(u.u || '')}" dir="ltr" disabled></label><p class="muted" style="margin-top:0">🔒 ${tx('Username cannot be changed')}</p><label>${tx('Display name')}<input id="myname" maxlength="40" value="${esc(u.name)}"></label><button class="alt" data-a="saveName">${tx('Save name')}</button>`)
-      + card(`${H('Change password')}<label>${tx('New password')}<input id="np1" type="password" dir="ltr" autocomplete="new-password" placeholder="${tx('New password')}"></label><label>${tx('Confirm password')}<input id="np2" type="password" dir="ltr" autocomplete="new-password" placeholder="${tx('Confirm password')}"></label><button data-a="savePass">${tx('Change password')}</button>`);
+      + card(`${H('Change password')}<label>${tx('New password')}<input id="np1" type="password" dir="ltr" autocomplete="new-password" placeholder="${tx('New password')}"></label><label>${tx('Confirm password')}<input id="np2" type="password" dir="ltr" autocomplete="new-password" placeholder="${tx('Confirm password')}"></label><button data-a="savePass">${tx('Change password')}</button>`)
+      + card(`<div class="row"><span>🔄 ${tx('Check for updates')}</span><button class="gold small" data-a="checkUpdate">${tx('Check for updates')}</button></div>`);
   }
   if (tab === 'Rewards') return card(`${H('Ornament values')}${S.rewards.map(r => `<label>${r.icon} ${tx(r.name)} ✧<input type="number" min="1" id="v${r.id}" value="${r.pts}"></label>`).join('')}<button data-a="saveRew">${tx('Save')}</button><p class="muted">${tx('Tasks already offered use the new value when paid.')}</p>`);
   return card(`<h3>🏆 ${tx('Ranking')}</h3>${players().sort((a, b) => b.bal - a.bal).map((p, i) => `<div class="rank-row ${i < 3 ? 'top' + (i + 1) : ''}"><span class="rank-left"><span class="rank-pos">${['🥇', '🥈', '🥉'][i] || i + 1}</span><span class="rank-avatar">${avHtml(p)}</span><b>${tx(p.name)}</b></span><b>${au(p.bal)}</b></div>`).join('')}`, 'wide gold-top');
@@ -538,7 +583,20 @@ const act = {
     toast('Delivery confirmed!'); return true
   },
   received: v => rpc('move_gift', { gift: v, p_media: [] }),
-  draw: () => rpc('draw_santa'),
+  async draw() {
+    if (!await rpc('draw_santa')) return;
+    santaStage = null;
+    sb.auth.getSession().then(({ data: { session } }) => {
+      const opts = { body: { action: 'santa' } };
+      if (session?.access_token) opts.headers = { Authorization: 'Bearer ' + session.access_token };
+      sb.functions.invoke('send-chat-push', opts).catch(() => { });
+    });
+    toast('Secret Santa draw complete! Notifications sent.');
+    return true
+  },
+  openSanta() { santaStage = 'wrapped'; render() },
+  unwrapSanta() { santaStage = 'revealed'; render(); setTimeout(burstSantaConfetti, 20) },
+  closeSanta() { const u = me(); if (u && S.santa[u.id]) markSantaSeen(S.santa[u.id]); santaStage = null; render() },
   async addUser() {
     const name = $('pn').value.trim(), username = $('pu').value.trim().toLowerCase(), password = $('pp').value, role = $('pr').value;
     if (!name || !/^[a-z0-9_.]{3,20}$/.test(username) || password.length < 6 || !['user', 'admin'].includes(role)) { toast('Use a name, a username of 3-20 English letters or digits, and a password of 6+ characters'); return }
@@ -690,6 +748,27 @@ const act = {
       return;
     }
     toast(isIOS() ? "On iPhone/iPad: tap Share, then 'Add to Home Screen'." : "Open the browser menu and choose 'Install app' or 'Add to Home Screen'.");
+  },
+  async checkUpdate() {
+    const found = await checkForUpdate(true);
+    if (found) render();
+    else toast('You are up to date!');
+  },
+  async updateApp() {
+    toast('Refreshing...');
+    try {
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map(k => caches.delete(k)));
+      }
+      if ('serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map(r => r.update().catch(() => { })));
+      }
+    } catch (e) { }
+    const url = new URL(location.href);
+    url.searchParams.set('v', String(Date.now()));
+    location.replace(url.toString());
   }
 };
 let busy = false;
@@ -703,4 +782,23 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && S.
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
 const L = $('lights'); for (let i = 0; i < 18; i++) { const b = document.createElement('i'); b.style.background = ['#e5484d', '#e9b949', '#4cc38a', '#5eb1ef'][i % 4]; b.style.animationDelay = i % 3 * .4 + 's'; L.append(b) }
 for (let i = 0; i < 30; i++) { const f = document.createElement('span'); f.className = 'flake'; f.textContent = '❄'; f.style.cssText = `left:${Math.random() * 100}vw;font-size:${8 + Math.random() * 12}px;animation-duration:${8 + Math.random() * 12}s;animation-delay:-${Math.random() * 20}s`; document.body.append(f) }
+async function checkForUpdate(force = false) {
+  try {
+    const res = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
+    if (!res.ok) return false;
+    const data = await res.json();
+    const v = data && data.v ? String(data.v) : null;
+    if (!v) return false;
+    if (appVersion === null) { appVersion = v; return false; }
+    if (v !== appVersion) {
+      updateReady = true;
+      if (!force) render();
+      return true;
+    }
+    return false;
+  } catch (e) { return false; }
+}
+checkForUpdate();
+setInterval(() => { if (!document.hidden) checkForUpdate(); }, 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkForUpdate(); });
 render(); refresh();
