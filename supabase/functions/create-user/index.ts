@@ -58,6 +58,24 @@ Deno.serve(async (req) => {
       return reply(null);
     }
 
+    if (body.action === 'delete-user') {
+      const userId = String(body.userId ?? '').trim();
+      if (!userId || userId === user.id) return reply('Not allowed');
+      const { data: target } = await db
+        .from('profiles')
+        .select('id, role')
+        .eq('id', userId)
+        .maybeSingle();
+      if (!target || !['user', 'admin'].includes(target.role)) {
+        return reply('User not found');
+      }
+      const { error: delErr } = await db.auth.admin.deleteUser(userId);
+      if (delErr) {
+        return reply(delErr.message || 'Could not delete account');
+      }
+      return reply(null);
+    }
+
     const name = String(body.name ?? '').trim();
     const username = String(body.username ?? '').trim().toLowerCase();
     const password = String(body.password ?? '');

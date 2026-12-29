@@ -273,7 +273,11 @@ Object.assign(AR, {
   "Resolved": "تم الحل",
   "Open": "مفتوح",
   "New chat report!": "بلاغ جديد في الدردشة!",
-  "Previous text": "النص القديم"
+  "Previous text": "النص القديم",
+  "Delete account": "حذف الحساب",
+  "Are you sure you want to delete this account?": "متأكد إنك عايز تحذف الحساب ده؟ كل بياناته هتتمسح.",
+  "Account deleted": "تم حذف الحساب",
+  "Could not delete account": "مقدرناش نحذف الحساب"
 });
 const ICON = { Wall: '🔥', Today: '📬', 'My tasks': '🎄', Gifts: '🎁', Suggest: '💡', Ranking: '🏆', Approve: '✅', Tasks: '📋', People: '👥', Rewards: '⭐', Profile: '⚙️', Chat: '💬', Activities: '🎯' };
 
@@ -685,7 +689,7 @@ function view(u) {
     const reportsCard = card(`${H('Chat reports')}${reports.length ? reports.map(r => `<div class="line"><div class="row"><span>🚩 <b>${tx(user(r.reported).name)}</b> · ${tx('By')} <b>${tx(user(r.reporter).name)}</b></span><span class="status-pill ${r.status === 'resolved' ? 'done' : 'declined'}">${tx(r.status === 'resolved' ? 'Resolved' : 'Open')}</span></div><p style="margin:4px 0"><b>"${esc(r.snapshot)}"</b></p>${r.reason ? `<div class="muted">${esc(r.reason)}</div>` : ''}<div class="muted">${r.at ? new Date(r.at).toLocaleString(S.lang === 'ar' ? 'ar-EG' : 'en-GB') : ''}</div><div>${r.status === 'open' ? `<button class="alt small" data-a="resolveRep" data-v="${r.id}">${tx('Resolve')}</button>` : ''}<button class="ghost small" data-a="delRep" data-v="${r.id}">✖ ${tx('Delete')}</button></div></div>`).join('') : `<div class="muted">${tx('No reports yet.')}</div>`}`, 'wide');
     const hist = S.msgHistory || [];
     const histCard = card(`${H('Message edit history')}${hist.length ? hist.map(h => `<div class="line"><div class="row"><b>${tx(user(h.uid).name)}</b><span class="muted">${h.at ? new Date(h.at).toLocaleString(S.lang === 'ar' ? 'ar-EG' : 'en-GB') : ''}</span></div><div class="muted">${tx('Previous text')}: <b>"${esc(h.oldBody)}"</b></div></div>`).join('') : `<div class="muted">${tx('No message edits yet.')}</div>`}`, 'wide');
-    return card(`${H('Add account')}<p class="muted">${tx('Username: 3-20 English letters, digits, _ or . · Password: 6+ characters')}</p><input id="pn" placeholder="${tx('Name')}"><input id="pu" placeholder="${tx('Username')}" dir="ltr" autocapitalize="none" autocomplete="off"><input id="pp" type="password" placeholder="${tx('Password')}" dir="ltr" autocomplete="new-password"><select id="pr"><option value="user">${tx('Scout')}</option><option value="admin">${tx('Admin (leader)')}</option></select><button data-a="addUser">${tx('Create')}</button>`) + resetCard + ptsCard + annCard + reportsCard + histCard + card(S.users.map(p => `<div class="row line"><span><b>${tx(p.name)}</b> <bdi>@${esc(p.u)}</bdi> · ${tx(p.role)}</span>${au(p.bal)}</div>`).join(''));
+    return card(`${H('Add account')}<p class="muted">${tx('Username: 3-20 English letters, digits, _ or . · Password: 6+ characters')}</p><input id="pn" placeholder="${tx('Name')}"><input id="pu" placeholder="${tx('Username')}" dir="ltr" autocapitalize="none" autocomplete="off"><input id="pp" type="password" placeholder="${tx('Password')}" dir="ltr" autocomplete="new-password"><select id="pr"><option value="user">${tx('Scout')}</option><option value="admin">${tx('Admin (leader)')}</option></select><button data-a="addUser">${tx('Create')}</button>`) + resetCard + ptsCard + annCard + reportsCard + histCard + card(S.users.map(p => `<div class="row line"><span><b>${tx(p.name)}</b> <bdi>@${esc(p.u)}</bdi> · ${tx(p.role)}</span><span style="display:flex;align-items:center;gap:6px">${au(p.bal)}${p.role !== 'creator' ? `<button class="ghost small" data-a="deleteUser" data-v="${p.id}" aria-label="${tx('Delete account')}" title="${tx('Delete account')}">🗑️</button>` : ''}</span></div>`).join(''));
   }
   if (tab === 'Chat') {
     const others = S.users.filter(p => p.id !== u.id);
@@ -1026,6 +1030,19 @@ const act = {
     if (!data || data.error) { toast(data?.error || 'Could not reset password'); return }
     $('rpp').value = '';
     toast('Password reset!');
+  },
+  async deleteUser(v) {
+    const p = user(v);
+    if (!v || p.role === 'creator') return;
+    if (!confirm(`${t('Are you sure you want to delete this account?')}\n${p.name || ''} (@${p.u || ''})`)) return;
+    toast('One moment...');
+    const { data: { session } } = await sb.auth.getSession();
+    const opts = { body: { action: 'delete-user', userId: v } };
+    if (session?.access_token) opts.headers = { Authorization: 'Bearer ' + session.access_token };
+    const { data, error } = await sb.functions.invoke('create-user', opts);
+    if (error) { console.error('delete-user:', error); toast('Account creation function is not reachable'); return }
+    if (!data || data.error) { toast(data?.error || 'Could not delete account'); return }
+    toast('Account deleted'); return true
   },
   async saveRew() { for (const r of S.rewards) { if (!await rpc('set_reward', { p_id: r.id, p_pts: Math.max(1, Math.floor(+$('v' + r.id).value) || r.pts) })) return } toast('Saved'); return true },
   async saveName() {
