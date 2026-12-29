@@ -363,7 +363,7 @@ function render() {
       : `<div class="santa-card"><div class="santa-stars"><span>✨</span><span>🎅</span><span>✨</span></div><div class="santa-tag soft">${tx('Your Secret Santa mission')}</div><div class="santa-sub" style="margin-bottom:4px;font-weight:700">${tx('Prepare a surprise for')}</div><div class="santa-name-box santa-shine"><span class="santa-target-av">${avHtml(target)}</span><div style="text-align:start"><div class="santa-target-name">${tx(target.name)}</div><div class="santa-target-role">جوال</div></div></div><p class="santa-sub">${tx('Prepare a Christmas surprise for them and keep it a secret until the big reveal!')}</p><div class="santa-warn">🤫 ${tx('Shhh! Tell nobody!')}</div><button class="alt santa-btn" data-a="closeSanta">${tx('Got it! Keep it secret')} ✨</button></div>`;
     santaModal = `<div class="santa-bg" role="dialog" aria-label="${tx('Your Secret Santa mission')}"><div class="santa-confetti-layer"></div>${inner}</div>`;
   }
-  const bellPanel = bellOpen ? `<div class="drawer-bg" data-a="closeBell"></div><aside class="bell-panel" role="dialog" aria-label="${tx('Notifications')}"><div class="drawer-head"><h3>🔔 ${tx('Notifications')}</h3><button class="ghost small" data-a="closeBell" aria-label="${tx('Close')}">✖</button></div><div class="bell-list">${bellItems.map(it => `<button class="bell-item" data-a="goBell" data-v="${it.tab}"><span>${it.icon}</span><div><b>${esc(it.title)}</b>${it.sub ? `<small>${esc(it.sub)}</small>` : ''}</div></button>`).join('') || `<div class="muted" style="text-align:center;padding:18px 0">${tx('No new notifications')}</div>`}</div></aside>` : '';
+  const bellPanel = bellOpen ? `<div class="drawer-bg" data-a="closeBell"></div><aside class="bell-panel" role="dialog" aria-label="${tx('Notifications')}"><div class="drawer-head"><h3>🔔 ${tx('Notifications')}</h3><button class="ghost small" data-a="closeBell" aria-label="${tx('Close')}">✖</button></div><div class="bell-list">${bellItems.map(it => `<button class="bell-item" data-a="goBell" data-v="${it.tab}" data-sub="${it.subtab || ''}" data-target="${it.target || ''}"><span>${it.icon}</span><div><b>${esc(it.title)}</b>${it.sub ? `<small>${esc(it.sub)}</small>` : ''}</div></button>`).join('') || `<div class="muted" style="text-align:center;padding:18px 0">${tx('No new notifications')}</div>`}</div></aside>` : '';
   const myStreak = calcStreak(u.id).cur;
   const streakChip = myStreak > 0 ? `<span class="streak-chip">🔥 ${myStreak} ${tx('day streak')}</span>` : '';
   const drawer = menuOpen ? `<div class="drawer-bg" data-a="closeMenu"></div><aside class="drawer" role="dialog" aria-label="${tx('More')}"><div class="drawer-head"><h3>🎄 ${tx('Noelverse')}</h3><button class="ghost small" data-a="closeMenu" aria-label="${tx('Close')}">✖</button></div><div class="drawer-list">${sideTabs.map(k => `<button class="drawer-item ${k === tab ? 'on' : ''}" data-a="tab" data-v="${k}"><span>${ICON[k]}</span><b>${tabLabel(k)}</b>${n[k] ? `<em>${n[k]}</em>` : ''}</button>`).join('')}<div class="drawer-sep"></div><button class="drawer-item ${tab === 'Profile' ? 'on' : ''}" data-a="tab" data-v="Profile"><span>${ICON.Profile}</span><b>${tx('Profile')}</b></button></div></aside>` : '';
@@ -487,11 +487,15 @@ function treeCard(compact = false) {
 
 function buildBellItems(u) {
   const items = [];
-  if (S.announcement) items.push({ icon: '📢', title: t('Announcement'), sub: S.announcement, tab: 'Today' });
+  if (S.announcement) items.push({ icon: '📢', title: t('Announcement'), sub: S.announcement, tab: 'Today', target: 'nv-ann' });
   const off = S.runs.filter(r => r.uid === u.id && r.status === 'offered');
-  off.forEach(r => items.push({ icon: '📬', title: t(r.title), sub: t('New task waiting for your answer'), tab: 'Today' }));
-  (S.riddles || []).filter(r => r.to === u.id && r.status === 'open').forEach(r => items.push({ icon: '🧩', title: t('Riddle waiting for you'), sub: `${t(user(r.from).name)} · ${au(r.pts)}`, tab: 'Activities' }));
-  S.gifts.filter(g => (g.courier === u.id && g.status === 'courier') || (g.to === u.id && g.status === 'delivered')).forEach(g => items.push({ icon: '🎁', title: t('Secret gift waiting'), sub: g.what, tab: 'Gifts' }));
+  off.forEach(r => items.push({ icon: '📬', title: t(r.title), sub: t('New task waiting for your answer'), tab: 'Today', target: `run-${r.id}` }));
+  (S.riddles || []).filter(r => r.to === u.id && r.status === 'open').forEach(r => items.push({ icon: '🧩', title: t('Riddle waiting for you'), sub: `${t(user(r.from).name)} · ${au(r.pts)}`, tab: 'Activities', subtab: 'riddle', target: `riddle-${r.id}` }));
+  (S.riddles || []).filter(r => r.from === u.id && r.status === 'answered').forEach(r => items.push({ icon: '🧩', title: t('Waiting for sender to judge'), sub: `${t(user(r.to).name)} · ${au(r.pts)}`, tab: 'Activities', subtab: 'riddle', target: `riddle-${r.id}` }));
+  S.gifts.filter(g => (g.courier === u.id && g.status === 'courier') || (g.to === u.id && g.status === 'delivered')).forEach(g => items.push({ icon: '🎁', title: t('Secret gift waiting'), sub: g.what, tab: 'Gifts', target: `gift-${g.id}` }));
+  const lastChatSeen = getChatSeen();
+  const unread = (S.messages || []).filter(m => m.from !== u.id && (m.at || 0) > lastChatSeen).length;
+  if (unread > 0) items.push({ icon: '💬', title: `${unread} · ${t('Chat')}`, sub: t('Write a message...'), tab: 'Chat' });
   if (u.role !== 'user') {
     const pend = S.tasks.filter(k => !k.ok).length + S.runs.filter(r => r.status === 'submitted').length + (S.goodDeeds || []).filter(g => g.status === 'pending').length;
     if (pend > 0) items.push({ icon: '✅', title: `${pend} · ${t('Approve')}`, sub: t('Proof to check'), tab: 'Approve' });
@@ -507,7 +511,7 @@ function pushEvent(payload) {
   });
 }
 
-const card = (h, c = '') => `<div class="card ${c}">${h}</div>`;
+const card = (h, c = '', id = '') => `<div${id ? ` id="${id}"` : ''} class="card ${c}">${h}</div>`;
 const opts = (l, v) => l.map(x => `<option value="${x.id}" ${x.id === v ? 'selected' : ''}>${x.label ? esc(x.label) : tx(x.name)}</option>`).join('');
 const timePct = r => { const total = Math.max(1, (r.hours || 24) * 3600000); return Math.max(0, Math.min(100, Math.round(((r.due - Date.now()) / total) * 100))) };
 function runCard(r) {
@@ -517,7 +521,7 @@ function runCard(r) {
   if (r.status === 'offered') h += `<div><button class="alt" data-a="accept" data-v="${r.id}">${tx('Accept')}</button><button class="ghost" data-a="decline" data-v="${r.id}">${tx('Decline')}</button></div>`;
   if (r.status === 'active') h += `<div class="time-box"><div class="time"><span>⏱ <span data-due="${r.due}">${left(r.due)}</span></span><span>${tx('left')}</span></div><div class="time-bar"><i data-bar="${r.due}" data-hours="${r.hours || 24}" style="width:${timePct(r)}%"></i></div></div>${r.back ? `<p><b>${tx('Sent back: please try again.')}</b></p>` : ''}
   <label>${tx('Photos or videos (up to 3)')} <input type="file" accept="image/*,video/*" multiple id="f${r.id}"></label><textarea id="n${r.id}" placeholder="${tx('Or write what you did')}"></textarea><button class="alt" data-a="submit" data-v="${r.id}">${tx('Send proof')}</button>`;
-  return card(h);
+  return card(h, '', `run-${r.id}`);
 }
 const nm = id => `<b>${tx(user(id).name)}</b>`;
 const rewardGuide = () => `<div class="reward-guide">${S.rewards.map(r => `<span class="ornament-chip"><b>${r.icon}</b>${tx(r.name)} · ${au(r.pts)}</span>`).join('')}</div>`;
@@ -549,7 +553,7 @@ function postCard(r, u) {
 function view(u) {
   const mine = S.runs.filter(r => r.uid === u.id), H = (k) => `<h3>${tx(k)}</h3>`, sec = k => `<h2>${tx(k)}</h2>`, empty = k => card(tx(k), 'wide');
   if (tab === 'Today') {
-    const annBanner = S.announcement ? `<div class="announce-bar wide"><span>📢</span><div><b>${tx('Announcement')}</b><p>${esc(S.announcement)}</p></div></div>` : '';
+    const annBanner = S.announcement ? `<div id="nv-ann" class="announce-bar wide"><span>📢</span><div><b>${tx('Announcement')}</b><p>${esc(S.announcement)}</p></div></div>` : '';
     const l = mine.filter(r => ['offered', 'active'].includes(r.status) || r.day === today()).reverse(), s = S.santa[u.id];
     return annBanner + treeCard(true) + (l.map(runCard).join('') || empty('No new task today. Come back tomorrow!')) + (s ? card(`<h3>🤫 ${tx('Your Secret Santa mission')}</h3>${tx('Prepare a surprise for')} ${nm(s)}. ${tx('Tell nobody!')}<br><button class="gold small" data-a="openSanta">🎁 ${tx('View Secret Santa card')}</button>`, 'red') : '') + `<div class="wide"><button class="gold" data-a="notify">🔔 ${tx('Turn on notifications')}</button></div>`;
   }
@@ -569,8 +573,8 @@ function view(u) {
     h += card(`<h3>🎁 ${tx('Send a secret gift')}</h3><p class="muted">${tx('Another scout delivers it. Only the creator can see who sent it.')}</p>
    <label>${tx('To')}<select id="gto">${opts(others)}</select></label><label>${tx('Delivered by')}<select id="gc"><option value="">${tx('Surprise me (random)')}</option>${opts(others)}</select></label>
    <input id="gw" maxlength="100" placeholder="${tx('Gift or message (e.g. a chocolate and a kind note)')}"><input id="ga" type="number" min="0" placeholder="${tx('Aurels to include (optional)')}"><label>${tx('Add photos or videos (optional)')}<input type="file" accept="image/*,video/*" multiple id="gf"></label><p class="muted">⚠️ ${tx('Your face or voice can reveal who you are.')}</p><button data-a="gift">${tx('Send')} 🤫</button>`);
-    h += S.gifts.filter(g => g.courier === u.id && g.status === 'courier').map(g => card(`<h3>🛷 ${tx('Delivery mission')}</h3>${tx('Deliver')} <b>${esc(g.what)}</b> ${tx('to')} ${nm(g.to)}<br>${tx('You earn when they confirm:')} ${au(10)}<label>${tx('Delivery proof photo')}<input type="file" accept="image/*,video/*" id="df${g.id}"></label><button class="gold" data-a="delivered" data-v="${g.id}">${tx('I delivered it')}</button>`, 'red')).join('');
-    h += S.gifts.filter(g => g.to === u.id && g.status !== 'courier').map(g => card(`<h3>🎅 ${tx('From your Secret Santa')}</h3>${esc(g.what)} ${g.amt ? `<span class="pill">+${au(g.amt)}</span>` : ''}${media(g.media)}${g.deliveryMedia && g.deliveryMedia.length ? `<div class="muted" style="margin-top:8px">📸 ${tx('Delivery proof photo')}</div>${media(g.deliveryMedia)}` : ''}<div class="muted">${tx('Brought by')} ${tx(user(g.courier).name)}</div>${g.status === 'delivered' ? `<button class="alt" data-a="received" data-v="${g.id}">${tx('I got it!')}</button>` : '✅ ' + tx('Received')}`)).join('');
+    h += S.gifts.filter(g => g.courier === u.id && g.status === 'courier').map(g => card(`<h3>🛷 ${tx('Delivery mission')}</h3>${tx('Deliver')} <b>${esc(g.what)}</b> ${tx('to')} ${nm(g.to)}<br>${tx('You earn when they confirm:')} ${au(10)}<label>${tx('Delivery proof photo')}<input type="file" accept="image/*,video/*" id="df${g.id}"></label><button class="gold" data-a="delivered" data-v="${g.id}">${tx('I delivered it')}</button>`, 'red', `gift-${g.id}`)).join('');
+    h += S.gifts.filter(g => g.to === u.id && g.status !== 'courier').map(g => card(`<h3>🎅 ${tx('From your Secret Santa')}</h3>${esc(g.what)} ${g.amt ? `<span class="pill">+${au(g.amt)}</span>` : ''}${media(g.media)}${g.deliveryMedia && g.deliveryMedia.length ? `<div class="muted" style="margin-top:8px">📸 ${tx('Delivery proof photo')}</div>${media(g.deliveryMedia)}` : ''}<div class="muted">${tx('Brought by')} ${tx(user(g.courier).name)}</div>${g.status === 'delivered' ? `<button class="alt" data-a="received" data-v="${g.id}">${tx('I got it!')}</button>` : '✅ ' + tx('Received')}`, '', `gift-${g.id}`)).join('');
     h += S.gifts.filter(g => g.from === u.id).map(g => card(`${tx('You sent')} <b>${esc(g.what)}</b> ${tx('to')} ${nm(g.to)}${g.deliveryMedia && g.deliveryMedia.length ? `<div class="muted" style="margin-top:6px">📸 ${tx('Delivery proof photo')}</div>${media(g.deliveryMedia)}` : ''}<div class="muted">${tx({ courier: 'On the sleigh', delivered: 'Delivered, waiting for confirmation', received: 'Received' }[g.status])}</div>`)).join('');
     if (u.role !== 'user') {
       h += card(`${H('Secret Santa draw')}<p class="muted">${tx('Gives every scout one other scout to surprise.')}</p><button data-a="draw">${tx('Draw names')}</button>${Object.entries(S.santa).map(([a, b]) => `<div class="line">${tx(user(a).name)} 🎁 ${tx(user(b).name)}</div>`).join('')}`) + (S.gifts.map(g => card(`${nm(g.from)} ${tx('to')} ${nm(g.to)} ${tx('via')} ${nm(g.courier)}<div>${esc(g.what)} · ${au(g.amt)}</div>${media(g.media)}${g.deliveryMedia && g.deliveryMedia.length ? `<div class="muted" style="margin-top:6px">📸 ${tx('Delivery proof photo')}</div>${media(g.deliveryMedia)}` : ''}<div class="muted">${tx({ courier: 'On the sleigh', delivered: 'Delivered, waiting for confirmation', received: 'Received' }[g.status])}</div>`)).join('') || card(tx('No gifts sent yet.')));
@@ -645,7 +649,7 @@ function view(u) {
         if (r.status === 'answered' && (isSender || isCreator)) btns += `<button class="alt" data-a="jRiddleOk" data-v="${r.id}">${tx('Right (+points to solver)')}</button><button data-a="jRiddleNo" data-v="${r.id}">${tx('Wrong (+points to sender)')}</button>`;
         if ((r.status === 'won' || r.status === 'lost') && isCreator) btns += `<div class="muted" style="margin-top:6px">🛡️ ${tx('Creator override')}</div><button class="alt small" data-a="jRiddleOk" data-v="${r.id}">${tx('Right (+points to solver)')}</button><button class="small" data-a="jRiddleNo" data-v="${r.id}">${tx('Wrong (+points to sender)')}</button>`;
         if (isCreator || (isSender && r.status === 'open')) btns += `<button class="ghost small" data-a="delRiddle" data-v="${r.id}">✖ ${tx('Delete')}</button>`;
-        return card(`<div class="row"><span>${nm(r.from)} ➡️ ${nm(r.to)}</span><span class="pill">🧩 ${au(r.pts)}</span></div><p><b>${esc(r.question)}</b></p>${r.answer ? `<div class="muted" style="margin-bottom:6px">💬 ${tx('Your answer')}: <b>${esc(r.answer)}</b></div>` : ''}<div class="status-pill ${r.status === 'won' ? 'done' : r.status === 'lost' ? 'declined' : 'active'}">${st}</div><div>${btns}</div>`);
+        return card(`<div class="row"><span>${nm(r.from)} ➡️ ${nm(r.to)}</span><span class="pill">🧩 ${au(r.pts)}</span></div><p><b>${esc(r.question)}</b></p>${r.answer ? `<div class="muted" style="margin-bottom:6px">💬 ${tx('Your answer')}: <b>${esc(r.answer)}</b></div>` : ''}<div class="status-pill ${r.status === 'won' ? 'done' : r.status === 'lost' ? 'declined' : 'active'}">${st}</div><div>${btns}</div>`, '', `riddle-${r.id}`);
       }).join('') || empty('No riddles yet.');
       return subNav + sendForm + items;
     }
@@ -894,7 +898,25 @@ const act = {
   closeMenu() { menuOpen = false; render() },
   toggleBell() { bellOpen = !bellOpen; menuOpen = false; render() },
   closeBell() { bellOpen = false; render() },
-  goBell(v) { tab = v; bellOpen = false; render(); return true },
+  goBell(v, el) {
+    tab = v;
+    const sub = el?.dataset?.sub || '';
+    const target = el?.dataset?.target || '';
+    if (sub) actTab = sub;
+    bellOpen = false;
+    menuOpen = false;
+    render();
+    if (target) {
+      setTimeout(() => {
+        const node = document.getElementById(target);
+        if (node) {
+          node.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          node.classList.add('jump-flash');
+          setTimeout(() => node.classList.remove('jump-flash'), 1600);
+        }
+      }, 60);
+    }
+  },
   wall(v) { wall = v; render() },
   async react(v, el) { const em = el && el.dataset.e; if (!em) return; return rpc('toggle_reaction', { run: v, p_emoji: em }) },
   togCmt(v) { if (openComments.has(v)) openComments.delete(v); else openComments.add(v); render(); const inp = $('c' + v); if (inp) inp.focus() },
