@@ -3,9 +3,9 @@ const C = window.AUREL_CONFIG;
 const sb = window.supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY);
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
-let S = { me: null, users: [], tasks: [], runs: [], gifts: [], rewards: [], santa: {}, reactions: [], comments: [], messages: [], checkins: [], riddles: [], goodDeeds: [], treeGoal: 50, announcement: '', lang: 'ar' };
+let S = { me: null, users: [], tasks: [], runs: [], gifts: [], rewards: [], santa: {}, reactions: [], comments: [], messages: [], checkins: [], riddles: [], goodDeeds: [], chatReports: [], msgHistory: [], treeGoal: 50, announcement: '', lang: 'ar' };
 try { S.lang = localStorage.getItem('aurelLang') || 'ar' } catch (e) { }
-let tab = '', wall = 'all', chatMode = 'general', chatTo = null, actTab = 'checkin', menuOpen = false, editTaskId = null, taskFilter = 'all', santaStage = null, bellOpen = false;
+let tab = '', wall = 'all', chatMode = 'general', chatTo = null, actTab = 'checkin', menuOpen = false, editTaskId = null, taskFilter = 'all', santaStage = null, bellOpen = false, editMsgId = null, reportMsgId = null;
 let appVersion = null, updateReady = false;
 const openComments = new Set();
 const EMOJIS = ['🎄', '❤️', '🔥', '👏', '⭐', '😂'];
@@ -253,7 +253,27 @@ Object.assign(AR, {
   "Saved offline — will sync when online": "اتحفظ بدون إنترنت — هيتبعت أول ما النت يرجع",
   "pending to sync": "مستنية المزامنة",
   "Synced!": "تمت المزامنة!",
-  "Sync now": "زامن الآن"
+  "Sync now": "زامن الآن",
+  "edited": "تم تعديلها",
+  "Edit message": "تعديل الرسالة",
+  "Report": "إبلاغ",
+  "Report message": "الإبلاغ عن رسالة",
+  "Why are you reporting this?": "ليه بتبلّغ عن الرسالة دي؟",
+  "Send report": "ابعت البلاغ",
+  "Report sent to creator": "تم إرسال البلاغ للمنشئ",
+  "Message updated!": "تم تعديل الرسالة!",
+  "You can only edit messages within 2 minutes": "ينفع تعدّل الرسالة خلال دقيقتين بس",
+  "Chat reports": "بلاغات الدردشة",
+  "Message edit history": "سجل تعديلات الرسائل",
+  "No reports yet.": "مفيش بلاغات لسه.",
+  "No message edits yet.": "مفيش تعديلات لسه.",
+  "Reported": "المُبلَّغ عنه",
+  "By": "بواسطة",
+  "Resolve": "تم الحل",
+  "Resolved": "تم الحل",
+  "Open": "مفتوح",
+  "New chat report!": "بلاغ جديد في الدردشة!",
+  "Previous text": "النص القديم"
 });
 const ICON = { Wall: '🔥', Today: '📬', 'My tasks': '🎄', Gifts: '🎁', Suggest: '💡', Ranking: '🏆', Approve: '✅', Tasks: '📋', People: '👥', Rewards: '⭐', Profile: '⚙️', Chat: '💬', Activities: '🎯' };
 
@@ -657,7 +677,11 @@ function view(u) {
       : card(`${H('Reset password')}<p class="muted">${tx('No accounts to reset')}</p>`);
     const ptsCard = card(`${H('Edit points')}<p class="muted">${tx('Creator only: adjust any balance to prevent cheating.')}</p><label>${tx('Account')}<select id="ebu">${opts(S.users.map(p => ({ id: p.id, label: `${t(p.name)} (@${p.u}) · ${au(p.bal)}` })))}</select></label><label>${tx('New points balance')}<input id="ebv" type="number" min="0" placeholder="0"></label><button class="gold" data-a="saveBal">${tx('Save points')}</button>`);
     const annCard = card(`${H('Broadcast announcement')}<textarea id="annIn" maxlength="300" placeholder="${tx('Write an announcement for everyone (leave empty to clear)')}">${esc(S.announcement || '')}</textarea><button class="alt" data-a="saveAnn">📢 ${tx('Post announcement')}</button>${S.announcement ? `<button class="ghost" data-a="clearAnn">${tx('Clear')}</button>` : ''}`, 'gold-top');
-    return card(`${H('Add account')}<p class="muted">${tx('Username: 3-20 English letters, digits, _ or . · Password: 6+ characters')}</p><input id="pn" placeholder="${tx('Name')}"><input id="pu" placeholder="${tx('Username')}" dir="ltr" autocapitalize="none" autocomplete="off"><input id="pp" type="password" placeholder="${tx('Password')}" dir="ltr" autocomplete="new-password"><select id="pr"><option value="user">${tx('Scout')}</option><option value="admin">${tx('Admin (leader)')}</option></select><button data-a="addUser">${tx('Create')}</button>`) + resetCard + ptsCard + annCard + card(S.users.map(p => `<div class="row line"><span><b>${tx(p.name)}</b> <bdi>@${esc(p.u)}</bdi> · ${tx(p.role)}</span>${au(p.bal)}</div>`).join(''));
+    const reports = S.chatReports || [];
+    const reportsCard = card(`${H('Chat reports')}${reports.length ? reports.map(r => `<div class="line"><div class="row"><span>🚩 <b>${tx(user(r.reported).name)}</b> · ${tx('By')} <b>${tx(user(r.reporter).name)}</b></span><span class="status-pill ${r.status === 'resolved' ? 'done' : 'declined'}">${tx(r.status === 'resolved' ? 'Resolved' : 'Open')}</span></div><p style="margin:4px 0"><b>"${esc(r.snapshot)}"</b></p>${r.reason ? `<div class="muted">${esc(r.reason)}</div>` : ''}<div class="muted">${r.at ? new Date(r.at).toLocaleString(S.lang === 'ar' ? 'ar-EG' : 'en-GB') : ''}</div><div>${r.status === 'open' ? `<button class="alt small" data-a="resolveRep" data-v="${r.id}">${tx('Resolve')}</button>` : ''}<button class="ghost small" data-a="delRep" data-v="${r.id}">✖ ${tx('Delete')}</button></div></div>`).join('') : `<div class="muted">${tx('No reports yet.')}</div>`}`, 'wide');
+    const hist = S.msgHistory || [];
+    const histCard = card(`${H('Message edit history')}${hist.length ? hist.map(h => `<div class="line"><div class="row"><b>${tx(user(h.uid).name)}</b><span class="muted">${h.at ? new Date(h.at).toLocaleString(S.lang === 'ar' ? 'ar-EG' : 'en-GB') : ''}</span></div><div class="muted">${tx('Previous text')}: <b>"${esc(h.oldBody)}"</b></div></div>`).join('') : `<div class="muted">${tx('No message edits yet.')}</div>`}`, 'wide');
+    return card(`${H('Add account')}<p class="muted">${tx('Username: 3-20 English letters, digits, _ or . · Password: 6+ characters')}</p><input id="pn" placeholder="${tx('Name')}"><input id="pu" placeholder="${tx('Username')}" dir="ltr" autocapitalize="none" autocomplete="off"><input id="pp" type="password" placeholder="${tx('Password')}" dir="ltr" autocomplete="new-password"><select id="pr"><option value="user">${tx('Scout')}</option><option value="admin">${tx('Admin (leader)')}</option></select><button data-a="addUser">${tx('Create')}</button>`) + resetCard + ptsCard + annCard + reportsCard + histCard + card(S.users.map(p => `<div class="row line"><span><b>${tx(p.name)}</b> <bdi>@${esc(p.u)}</bdi> · ${tx(p.role)}</span>${au(p.bal)}</div>`).join(''));
   }
   if (tab === 'Chat') {
     const others = S.users.filter(p => p.id !== u.id);
@@ -670,7 +694,18 @@ function view(u) {
     const listHtml = msgs.map(m => {
       const sender = user(m.from), isMine = m.from === u.id;
       const tm = m.at ? new Date(m.at).toLocaleTimeString(S.lang === 'ar' ? 'ar-EG' : 'en-GB', { hour: '2-digit', minute: '2-digit' }) : '';
-      return `<div class="msg ${isMine ? 'mine' : ''}"><span class="chat-avatar">${avHtml(sender)}</span><div class="msg-bubble"><div class="msg-head"><b>${tx(sender.name)}</b><span>${tm}${canDelMsg(m) ? ` <button class="msg-del" data-a="delMsg" data-v="${m.id}" aria-label="${tx('Delete')}">✖</button>` : ''}</span></div><div class="msg-body">${esc(m.body)}</div></div></div>`;
+      const canEdit = isMine && m.at && (Date.now() - m.at) < 120000;
+      const editBtn = canEdit ? ` <button class="msg-del" data-a="startEditMsg" data-v="${m.id}" aria-label="${tx('Edit message')}" title="${tx('Edit message')}">✏️</button>` : '';
+      const repBtn = !isMine ? ` <button class="msg-del" data-a="startRepMsg" data-v="${m.id}" aria-label="${tx('Report')}" title="${tx('Report')}">🚩</button>` : '';
+      const delBtn = canDelMsg(m) ? ` <button class="msg-del" data-a="delMsg" data-v="${m.id}" aria-label="${tx('Delete')}">✖</button>` : '';
+      const editedTag = m.editedAt ? ` <small style="opacity:.7">(${tx('edited')})</small>` : '';
+      let bodyHtml = `<div class="msg-body">${esc(m.body)}${editedTag}</div>`;
+      if (editMsgId === m.id) {
+        bodyHtml = `<div style="margin-top:4px"><input id="em${m.id}" maxlength="500" value="${esc(m.body)}" style="margin:0 0 4px;padding:6px 10px;font-size:13.5px"><button class="gold small" data-a="saveEditMsg" data-v="${m.id}">${tx('Save')}</button><button class="ghost small" data-a="cancelEditMsg">${tx('Cancel')}</button></div>`;
+      } else if (reportMsgId === m.id) {
+        bodyHtml += `<div style="margin-top:6px;padding-top:6px;border-top:1px dashed rgba(0,0,0,.2)"><input id="rm${m.id}" maxlength="300" placeholder="${tx('Why are you reporting this?')}" style="margin:0 0 4px;padding:6px 10px;font-size:13px"><button class="small" data-a="sendRepMsg" data-v="${m.id}">🚩 ${tx('Send report')}</button><button class="ghost small" data-a="cancelRepMsg">${tx('Cancel')}</button></div>`;
+      }
+      return `<div class="msg ${isMine ? 'mine' : ''}"><span class="chat-avatar">${avHtml(sender)}</span><div class="msg-bubble"><div class="msg-head"><b>${tx(sender.name)}</b><span>${tm}${editBtn}${repBtn}${delBtn}</span></div>${bodyHtml}</div></div>`;
     }).join('') || `<div class="muted" style="text-align:center;padding:24px 0">${tx('No messages yet. Say hi!')}</div>`;
     const formHtml = (chatMode === 'general' || chatTo) ? `<div class="chat-form"><input id="msgIn" maxlength="500" placeholder="${tx('Write a message...')}"><button class="alt" data-a="sendMsg">${tx('Send')}</button></div>` : '';
     return `<div class="chat-wrap">${modeBar}${peopleBar}<div class="chat-box"><h3 style="margin:0">${title}</h3><div class="chat-list">${listHtml}</div>${formHtml}</div></div>`;
@@ -1019,6 +1054,25 @@ const act = {
     return true
   },
   delMsg: v => rpc('delete_message', { p_id: v }),
+  startEditMsg(v) { editMsgId = v; reportMsgId = null; render() },
+  cancelEditMsg() { editMsgId = null; render() },
+  async saveEditMsg(v) {
+    const body = ($('em' + v)?.value || '').trim();
+    if (!body) { toast('Write a message first'); return }
+    if (!await rpc('edit_message', { p_id: v, p_body: body })) return;
+    editMsgId = null; toast('Message updated!'); return true
+  },
+  startRepMsg(v) { reportMsgId = v; editMsgId = null; render() },
+  cancelRepMsg() { reportMsgId = null; render() },
+  async sendRepMsg(v) {
+    const reason = ($('rm' + v)?.value || '').trim();
+    if (!await rpc('report_message', { p_msg: v, p_reason: reason })) return;
+    const creator = S.users.find(p => p.role === 'creator');
+    if (creator) pushEvent({ to: creator.id, title: '🚩 Noelverse', body: `${t('New chat report!')} ${reason}` });
+    reportMsgId = null; toast('Report sent to creator'); return true
+  },
+  resolveRep: v => rpc('resolve_report', { p_id: v }),
+  delRep: v => rpc('delete_report', { p_id: v }),
   actTab(v) { actTab = v; render() },
   startGame() { if (window.NoelGame) window.NoelGame.start() },
   async addClaimCI() {

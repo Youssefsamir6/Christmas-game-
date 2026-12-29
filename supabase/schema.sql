@@ -20,7 +20,14 @@ create table reactions(run_id uuid not null references runs on delete cascade, u
 create table comments(id uuid primary key default gen_random_uuid(), run_id uuid not null references runs on delete cascade, uid uuid not null references profiles on delete cascade,
   body text not null check (length(trim(body)) between 1 and 300), created timestamptz not null default now());
 create table messages(id uuid primary key default gen_random_uuid(), from_id uuid not null references profiles on delete cascade,
-  to_id uuid references profiles on delete cascade, body text not null check (length(trim(body)) between 1 and 500), created timestamptz not null default now());
+  to_id uuid references profiles on delete cascade, body text not null check (length(trim(body)) between 1 and 500),
+  edited_at timestamptz, created timestamptz not null default now());
+create table message_history(id uuid primary key default gen_random_uuid(), msg_id uuid not null references messages on delete cascade,
+  uid uuid not null references profiles on delete cascade, old_body text not null, created timestamptz not null default now());
+create table chat_reports(id uuid primary key default gen_random_uuid(), msg_id uuid references messages on delete set null,
+  reporter_id uuid not null references profiles on delete cascade, reported_id uuid not null references profiles on delete cascade,
+  snapshot text not null, reason text not null default '', status text not null default 'open' check (status in ('open','resolved')),
+  created timestamptz not null default now());
 create table checkins(id uuid primary key default gen_random_uuid(), person_name text not null check (length(trim(person_name)) between 1 and 60),
   uid uuid references profiles on delete set null, status text not null default 'open' check (status in ('open','claimed','done')),
   note text, done_at timestamptz, created timestamptz not null default now());
@@ -41,7 +48,7 @@ alter table profiles enable row level security; alter table rewards enable row l
 alter table runs enable row level security; alter table gifts enable row level security; alter table push_subs enable row level security;
 alter table reactions enable row level security; alter table comments enable row level security; alter table messages enable row level security;
 alter table checkins enable row level security; alter table riddles enable row level security; alter table good_deeds enable row level security;
-alter table settings enable row level security;
+alter table settings enable row level security; alter table message_history enable row level security; alter table chat_reports enable row level security;
 
 insert into settings values ('tree_goal','50'),('announcement','') on conflict do nothing;
 
@@ -103,8 +110,10 @@ begin
    'comments',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'run',run_id,'uid',uid,'body',body,'at',(extract(epoch from created)*1000)::bigint) order by created),'[]')
            from comments c where exists(select 1 from runs r where r.id=c.run_id and r.status='done')),
    'messages',(select coalesce(jsonb_agg(m order by (m->>'at')::bigint),'[]') from (
-           select jsonb_build_object('id',id,'from',from_id,'to',to_id,'body',body,'at',(extract(epoch from created)*1000)::bigint) as m
+           select jsonb_build_object('id',id,'from',from_id,'to',to_id,'body',body,'at',(extract(epoch from created)*1000)::bigint,'editedAt',(extract(epoch from edited_at)*1000)::bigint) as m
            from messages where to_id is null or from_id=me.id or to_id=me.id order by created desc limit 200) sub),
+   'chatReports',(select case when me.role='creator' then coalesce(jsonb_agg(jsonb_build_object('id',id,'msgId',msg_id,'reporter',reporter_id,'reported',reported_id,'snapshot',snapshot,'reason',reason,'status',status,'at',(extract(epoch from created)*1000)::bigint) order by created desc),'[]') else '[]'::jsonb end from chat_reports),
+   'msgHistory',(select case when me.role='creator' then coalesce(jsonb_agg(jsonb_build_object('id',id,'msgId',msg_id,'uid',uid,'oldBody',old_body,'at',(extract(epoch from created)*1000)::bigint) order by created desc),'[]') else '[]'::jsonb end from (select * from message_history order by created desc limit 100) mh),
    'checkins',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'name',person_name,'uid',uid,'status',status,'note',note,'doneAt',(extract(epoch from done_at)*1000)::bigint) order by created),'[]') from checkins),
    'riddles',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'from',from_id,'to',to_id,'question',question,'answer',answer,'pts',pts,'status',status,'winner',winner_id,'at',(extract(epoch from created)*1000)::bigint) order by created desc),'[]')
            from riddles where me.role='creator' or from_id=me.id or to_id=me.id),
@@ -311,6 +320,42 @@ begin
   delete from messages where id=p_id and (from_id=auth.uid() or (to_id is null and my_role() in ('admin','creator')));
 end $$;
 
+create function edit_message(p_id uuid, p_body text) returns void language plpgsql security definer set search_path=public as $$
+declare m messages; txt text := left(trim(coalesce(p_body,'')),500);
+begin
+  perform need('user','admin','creator');
+  if txt='' then raise exception 'Write a message first'; end if;
+  select * into m from messages where id=p_id for update;
+  if m.id is null or m.from_id<>auth.uid() then raise exception 'Not allowed'; end if;
+  if m.created < now() - interval '2 minutes' then raise exception 'You can only edit messages within 2 minutes'; end if;
+  if m.body = txt then return; end if;
+  insert into message_history(msg_id,uid,old_body) values(m.id,m.from_id,m.body);
+  update messages set body=txt, edited_at=now() where id=m.id;
+end $$;
+
+create function report_message(p_msg uuid, p_reason text default '') returns void language plpgsql security definer set search_path=public as $$
+declare m messages; r text := left(trim(coalesce(p_reason,'')),300);
+begin
+  perform need('user','admin','creator');
+  select * into m from messages where id=p_msg;
+  if m.id is null then raise exception 'Message not found'; end if;
+  if m.from_id=auth.uid() then raise exception 'Not allowed'; end if;
+  insert into chat_reports(msg_id,reporter_id,reported_id,snapshot,reason)
+    values(m.id,auth.uid(),m.from_id,m.body,r);
+end $$;
+
+create function resolve_report(p_id uuid) returns void language plpgsql security definer set search_path=public as $$
+begin
+  perform need('creator');
+  update chat_reports set status='resolved' where id=p_id;
+end $$;
+
+create function delete_report(p_id uuid) returns void language plpgsql security definer set search_path=public as $$
+begin
+  perform need('creator');
+  delete from chat_reports where id=p_id;
+end $$;
+
 -- Check-in (افتقاد) — unique names so two scouts cannot claim the same person
 create function add_or_claim_checkin(p_name text) returns void language plpgsql security definer set search_path=public as $$
 declare nm text := left(trim(coalesce(p_name,'')),60); existing checkins;
@@ -493,6 +538,7 @@ revoke execute on all functions in schema public from public, anon, authenticate
 grant execute on function get_state(), answer_task(uuid,boolean), submit_proof(uuid,text,jsonb), review_run(uuid,text), add_task(text,text,text,int,uuid,boolean),
   review_task(uuid,boolean,text,int), edit_task(uuid,text,text,text,int), set_reward(text,int), send_gift(uuid,uuid,text,int,jsonb), move_gift(uuid,jsonb), draw_santa(), save_push(jsonb), drop_push(text),
   toggle_reaction(uuid,text), add_comment(uuid,text), delete_comment(uuid), update_name(text), update_avatar(text), send_message(uuid,text), delete_message(uuid),
+  edit_message(uuid,text), report_message(uuid,text), resolve_report(uuid), delete_report(uuid),
   add_or_claim_checkin(text), add_checkin_name(text), claim_checkin(uuid), complete_checkin(uuid,text), release_checkin(uuid), delete_checkin(uuid),
   send_riddle(uuid,text,int), answer_riddle(uuid,text), judge_riddle(uuid,boolean), delete_riddle(uuid),
   add_good_deed(text,jsonb), review_good_deed(uuid,boolean,int), set_balance(uuid,int), set_setting(text,text), delete_good_deed(uuid), save_game_score(int) to authenticated;
