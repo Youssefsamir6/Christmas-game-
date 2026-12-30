@@ -9,7 +9,8 @@ create table tasks(id uuid primary key default gen_random_uuid(), title text not
 create table runs(id uuid primary key default gen_random_uuid(), uid uuid not null references profiles on delete cascade, task_id uuid not null references tasks,
   title text not null, descr text not null, rid text not null references rewards, hours int not null, status text not null default 'offered',
   day date not null, due timestamptz, back boolean not null default false, note text, media jsonb not null default '[]', share boolean not null default false,
-  done_at timestamptz, source text not null default 'daily' check (source in ('daily','direct')), from_uid uuid references profiles on delete set null);
+  done_at timestamptz, source text not null default 'daily' check (source in ('daily','direct')), from_uid uuid references profiles on delete set null,
+  want_share boolean not null default true);
 create unique index runs_daily_uid_day on runs(uid,day) where source='daily';
 create table gifts(id uuid primary key default gen_random_uuid(), from_id uuid not null references profiles on delete cascade, to_id uuid not null references profiles on delete cascade,
   courier uuid not null references profiles on delete cascade, what text not null, amt int not null default 0 check (amt>=0), media jsonb not null default '[]',
@@ -40,7 +41,7 @@ create table riddles(id uuid primary key default gen_random_uuid(), from_id uuid
 create table good_deeds(id uuid primary key default gen_random_uuid(), uid uuid not null references profiles on delete cascade,
   story text not null check (length(trim(story)) between 1 and 500), media jsonb not null default '[]',
   status text not null default 'pending' check (status in ('pending','approved','rejected')),
-  pts int not null default 0 check (pts >= 0), created timestamptz not null default now());
+  pts int not null default 0 check (pts >= 0), is_public boolean not null default true, created timestamptz not null default now());
 create table settings(key text primary key, val text not null default '');
 
 -- No policies: the app can only reach the tables through the functions below.
@@ -93,7 +94,7 @@ begin
    'tasks',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'title',title,'desc',descr,'reward',reward,'hours',hours,'ok',ok,'by',by_user,'forUser',for_user)),'[]')
             from tasks where not removed and (staff or by_user=me.id)),
    'runs',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'uid',uid,'title',title,'desc',descr,'rid',rid,'hours',hours,'status',status,'day',day,
-             'due',(extract(epoch from due)*1000)::bigint,'back',back,'share',share,'doneAt',(extract(epoch from done_at)*1000)::bigint,
+             'due',(extract(epoch from due)*1000)::bigint,'back',back,'share',share,'wantShare',want_share,'doneAt',(extract(epoch from done_at)*1000)::bigint,
              'source',source,'from',from_uid,
              'note',case when uid=me.id or share or (staff and status='submitted') then note end,
              'media',case when uid=me.id or share or (staff and status='submitted') then media else '[]' end) order by day),'[]')
@@ -117,8 +118,8 @@ begin
    'checkins',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'name',person_name,'uid',uid,'status',status,'note',note,'doneAt',(extract(epoch from done_at)*1000)::bigint) order by created),'[]') from checkins),
    'riddles',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'from',from_id,'to',to_id,'question',question,'answer',answer,'pts',pts,'status',status,'winner',winner_id,'at',(extract(epoch from created)*1000)::bigint) order by created desc),'[]')
            from riddles where me.role='creator' or from_id=me.id or to_id=me.id),
-   'goodDeeds',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'uid',uid,'story',story,'media',media,'status',status,'pts',pts,'at',(extract(epoch from created)*1000)::bigint) order by created desc),'[]')
-           from good_deeds where status='approved' or uid=me.id or staff),
+   'goodDeeds',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'uid',uid,'story',story,'media',media,'status',status,'pts',pts,'isPublic',is_public,'at',(extract(epoch from created)*1000)::bigint) order by created desc),'[]')
+           from good_deeds where (status='approved' and is_public) or uid=me.id or staff),
    'treeGoal',coalesce((select nullif(val,'')::int from settings where key='tree_goal'),50),
    'announcement',coalesce((select val from settings where key='announcement'),''));
 end $$;
@@ -138,11 +139,11 @@ begin
   update runs set status=case when yes then 'active' else 'declined' end, due=case when yes then now()+make_interval(hours=>hours) end
    where id=run and uid=auth.uid() and status='offered';
 end $$;
-create function submit_proof(run uuid, p_note text, p_media jsonb) returns void language plpgsql security definer set search_path=public as $$
+create function submit_proof(run uuid, p_note text, p_media jsonb, p_share boolean default true) returns void language plpgsql security definer set search_path=public as $$
 begin
   perform need('user','admin','creator');
   if coalesce(trim(p_note),'')='' and p_media='[]' then raise exception 'Add a photo, a video or write what you did'; end if;
-  update runs set status='submitted', note=left(p_note,1000), media=check_media(p_media) where id=run and uid=auth.uid() and status='active' and due>=now();
+  update runs set status='submitted', note=left(p_note,1000), media=check_media(p_media), want_share=coalesce(p_share,true) where id=run and uid=auth.uid() and status='active' and due>=now();
   if not found then raise exception 'Time ran out'; end if;
 end $$;
 create function review_run(run uuid, verdict text) returns void language plpgsql security definer set search_path=public as $$
@@ -474,12 +475,12 @@ begin
 end $$;
 
 -- Good Deeds (عمل خير في الكريسماس)
-create function add_good_deed(p_story text, p_media jsonb default '[]') returns void language plpgsql security definer set search_path=public as $$
+create function add_good_deed(p_story text, p_media jsonb default '[]', p_public boolean default true) returns void language plpgsql security definer set search_path=public as $$
 declare txt text := left(trim(coalesce(p_story,'')),500);
 begin
   perform need('user','admin','creator');
   if txt='' then raise exception 'Write what good deed you did'; end if;
-  insert into good_deeds(uid,story,media) values(auth.uid(),txt,check_media(coalesce(p_media,'[]'::jsonb)));
+  insert into good_deeds(uid,story,media,is_public) values(auth.uid(),txt,check_media(coalesce(p_media,'[]'::jsonb)),coalesce(p_public,true));
 end $$;
 
 create function review_good_deed(p_id uuid, p_approve boolean, p_pts int default 10) returns void language plpgsql security definer set search_path=public as $$
@@ -535,22 +536,22 @@ end $$;
 
 -- Lock down: signed-in users call the app functions; only the server key runs the daily job.
 revoke execute on all functions in schema public from public, anon, authenticated;
-grant execute on function get_state(), answer_task(uuid,boolean), submit_proof(uuid,text,jsonb), review_run(uuid,text), add_task(text,text,text,int,uuid,boolean),
+grant execute on function get_state(), answer_task(uuid,boolean), submit_proof(uuid,text,jsonb,boolean), review_run(uuid,text), add_task(text,text,text,int,uuid,boolean),
   review_task(uuid,boolean,text,int), edit_task(uuid,text,text,text,int), set_reward(text,int), send_gift(uuid,uuid,text,int,jsonb), move_gift(uuid,jsonb), draw_santa(), save_push(jsonb), drop_push(text),
   toggle_reaction(uuid,text), add_comment(uuid,text), delete_comment(uuid), update_name(text), update_avatar(text), send_message(uuid,text), delete_message(uuid),
   edit_message(uuid,text), report_message(uuid,text), resolve_report(uuid), delete_report(uuid),
   add_or_claim_checkin(text), add_checkin_name(text), claim_checkin(uuid), complete_checkin(uuid,text), release_checkin(uuid), delete_checkin(uuid),
   send_riddle(uuid,text,int), answer_riddle(uuid,text), judge_riddle(uuid,boolean), delete_riddle(uuid),
-  add_good_deed(text,jsonb), review_good_deed(uuid,boolean,int), set_balance(uuid,int), set_setting(text,text), delete_good_deed(uuid), save_game_score(int) to authenticated;
+  add_good_deed(text,jsonb,boolean), review_good_deed(uuid,boolean,int), set_balance(uuid,int), set_setting(text,text), delete_good_deed(uuid), save_game_score(int) to authenticated;
 grant execute on function assign_daily() to service_role;
 
 -- Private file storage.
-insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types) values('media','media',false,31457280,array['image/*','video/*']);
+insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types) values('media','media',false,52428800,array['image/*','video/*']);
 create function can_see(path text) returns boolean language sql stable security definer set search_path=public as $$
   select my_role() in ('admin','creator')
   or exists(select 1 from profiles p where p.avatar=path)
   or exists(select 1 from runs r, jsonb_array_elements(r.media) e where e->>'id'=path and (r.uid=auth.uid() or r.share))
-  or exists(select 1 from good_deeds gd, jsonb_array_elements(gd.media) e where e->>'id'=path and (gd.uid=auth.uid() or gd.status='approved'))
+  or exists(select 1 from good_deeds gd, jsonb_array_elements(gd.media) e where e->>'id'=path and (gd.uid=auth.uid() or (gd.status='approved' and gd.is_public)))
   or exists(select 1 from gifts g, jsonb_array_elements(g.media) e where e->>'id'=path and (g.from_id=auth.uid() or (g.to_id=auth.uid() and g.status<>'courier')))
   or exists(select 1 from gifts g, jsonb_array_elements(g.delivery_media) e where e->>'id'=path and (g.from_id=auth.uid() or g.courier=auth.uid() or (g.to_id=auth.uid() and g.status<>'courier'))) $$;
 grant execute on function can_see(text), my_role() to authenticated;

@@ -35,7 +35,7 @@ const AR = {
   "Send a secret gift": "ابعت هدية سرية", "Another scout delivers it. Only the creator can see who sent it.": "كشاف تاني هيوصلها، والمنشئ بس هو اللي يعرف مين بعتها.", "To": "إلى", "Delivered by": "يوصلها", "Surprise me (random)": "فاجئني (عشوائي)", "Gift or message (e.g. a chocolate and a kind note)": "الهدية أو الرسالة (مثلاً شوكولاتة ورسالة حلوة)", "Aurels to include (optional)": "أوريل مع الهدية (اختياري)", "Send": "ابعت",
   "Delivery mission": "مهمة توصيل", "Deliver": "وصّل", "to": "إلى", "You earn when they confirm:": "هتكسب لما يأكد الاستلام:", "I delivered it": "وصّلتها", "From your Secret Santa": "من بابا نويل السري", "Brought by": "وصّلها", "I got it!": "استلمتها!", "Received": "تم الاستلام", "You sent": "بعتّ", "On the sleigh": "على الزلاجة", "Delivered, waiting for confirmation": "اتسلمت، مستنية التأكيد",
   "Secret Santa draw": "قرعة بابا نويل السري", "Gives every scout one other scout to surprise.": "كل كشاف هيطلعله كشاف تاني يفاجئه.", "Draw names": "اعمل القرعة", "via": "مع", "No gifts sent yet.": "لسه مفيش هدايا.",
-  "Suggested tasks": "مهام مقترحة", "by": "من", "Reward": "المكافأة", "Hours": "الساعات", "Reject": "رفض", "Nothing waiting.": "مفيش حاجة مستنية.", "Proof to check": "إثباتات للمراجعة", "Proof photo": "صورة الإثبات", "Photos or videos (up to 3)": "صور أو فيديوهات (لحد 3)", "Add photos or videos (optional)": "ضيف صور أو فيديوهات (اختياري)", "Your face or voice can reveal who you are.": "وشك أو صوتك ممكن يكشفوا انت مين.", "Choose up to 3 files": "اختار 3 ملفات بالكتير", "Only photos and videos, please": "صور وفيديوهات بس من فضلك", "Each video must be under 30 MB": "كل فيديو لازم يكون أقل من 30 ميجا", "A file could not be read. Try another one.": "في ملف مش راضي يفتح. جرّب غيره.", "Approve and pay": "وافق وادفع", "Send back": "رجّعها",
+  "Suggested tasks": "مهام مقترحة", "by": "من", "Reward": "المكافأة", "Hours": "الساعات", "Reject": "رفض", "Nothing waiting.": "مفيش حاجة مستنية.", "Proof to check": "إثباتات للمراجعة", "Proof photo": "صورة الإثبات", "Photos or videos (up to 3)": "صور أو فيديوهات (لحد 3)", "Add photos or videos (optional)": "ضيف صور أو فيديوهات (اختياري)", "Your face or voice can reveal who you are.": "وشك أو صوتك ممكن يكشفوا انت مين.", "Choose up to 3 files": "اختار 3 ملفات بالكتير", "Only photos and videos, please": "صور وفيديوهات بس من فضلك", "Each video must be under 50 MB": "كل فيديو لازم يكون أقل من 50 ميجا", "A file could not be read. Try another one.": "في ملف مش راضي يفتح. جرّب غيره.", "Approve and pay": "وافق وادفع", "Send back": "رجّعها",
   "New task": "مهمة جديدة", "Task title": "اسم المهمة", "What should they do?": "المطلوب إيه؟", "Time limit (hours)": "المدة (بالساعات)", "Add task": "أضف المهمة", "Send for approval": "ابعت للموافقة", "Remove": "حذف",
   "Add account": "إضافة حساب", "Name": "الاسم", "Scout": "كشاف", "Admin (leader)": "أدمن (قائد)", "Create": "إنشاء", "Ornament values": "قيمة الزينة", "Save": "حفظ", "Tasks already offered use the new value when paid.": "المهام المعروضة بالفعل هتاخد القيمة الجديدة وقت الدفع.",
   "Wrong username or password": "اسم المستخدم أو كلمة المرور غلط", "Add a photo, a video or write what you did": "ضيف صورة أو فيديو أو اكتب عملت إيه", "That photo could not be read. Try a JPG or PNG.": "الصورة مش راضية تفتح. جرّب JPG أو PNG.", "Sent! A leader will check it.": "اتبعتت! قائد هيراجعها.", "Paid": "تم دفع", "Fill in the title and description": "اكتب اسم المهمة ووصفها", "Task added": "المهمة اتضافت", "Sent for approval": "اتبعتت للموافقة", "Pick a different scout to deliver it": "اختار كشاف تاني يوصلها", "Describe the gift": "اكتب الهدية إيه", "You do not have that many Aurels": "معندكش أوريل كفاية", "Your gift is on the sleigh": "هديتك على الزلاجة", "You need at least 2 scouts": "محتاجين كشافين على الأقل", "Name, username and a 4+ character password": "الاسم واسم المستخدم وكلمة مرور 4 حروف أو أكتر", "That username is taken": "اسم المستخدم مستخدم قبل كده", "Account created": "الحساب اتعمل", "Saved": "اتحفظ", "Your task for today is here!": "مهمة النهارده وصلت!", "Browser storage is full or blocked. Changes may be lost.": "مساحة المتصفح مليانة أو مقفولة. ممكن التغييرات تضيع."
@@ -274,6 +274,13 @@ Object.assign(AR, {
   "Open": "مفتوح",
   "New chat report!": "بلاغ جديد في الدردشة!",
   "Previous text": "النص القديم",
+  "Visibility": "مين يشوفها؟",
+  "Public (show on FYP)": "عام (تظهر في الإنجازات)",
+  "Public (everyone can see)": "عام (الكل يشوفها)",
+  "Private (leaders only)": "خاص (للقادة فقط)",
+  "Asked for Public": "طلب عرضها للكل",
+  "Asked for Private": "طلب تكون خاصة",
+  "Private deed": "خاص",
   "Delete account": "حذف الحساب",
   "Are you sure you want to delete this account?": "متأكد إنك عايز تحذف الحساب ده؟ كل بياناته هتتمسح.",
   "Account deleted": "تم حذف الحساب",
@@ -524,7 +531,7 @@ function runCard(r) {
   let h = `<div class="row"><h3>${tx(r.title)}</h3>${badge(r.rid)}</div>${fromBadge}<p>${tx(r.desc)}</p><div class="status-pill ${r.status}">${st[0]} ${tx(st[1])} · ${tx('time limit')} ${r.hours}${tx('h')}</div>`;
   if (r.status === 'offered') h += `<div><button class="alt" data-a="accept" data-v="${r.id}">${tx('Accept')}</button><button class="ghost" data-a="decline" data-v="${r.id}">${tx('Decline')}</button></div>`;
   if (r.status === 'active') h += `<div class="time-box"><div class="time"><span>⏱ <span data-due="${r.due}">${left(r.due)}</span></span><span>${tx('left')}</span></div><div class="time-bar"><i data-bar="${r.due}" data-hours="${r.hours || 24}" style="width:${timePct(r)}%"></i></div></div>${r.back ? `<p><b>${tx('Sent back: please try again.')}</b></p>` : ''}
-  <label>${tx('Photos or videos (up to 3)')} <input type="file" accept="image/*,video/*" multiple id="f${r.id}"></label><textarea id="n${r.id}" placeholder="${tx('Or write what you did')}"></textarea><button class="alt" data-a="submit" data-v="${r.id}">${tx('Send proof')}</button>`;
+  <label>${tx('Photos or videos (up to 3)')} <input type="file" accept="image/*,video/*" multiple id="f${r.id}"></label><textarea id="n${r.id}" placeholder="${tx('Or write what you did')}"></textarea><label>${tx('Visibility')}<select id="vis${r.id}"><option value="public">🌍 ${tx('Public (show on FYP)')}</option><option value="private">🔒 ${tx('Private (leaders only)')}</option></select></label><button class="alt" data-a="submit" data-v="${r.id}">${tx('Send proof')}</button>`;
   return card(h, '', `run-${r.id}`);
 }
 const nm = id => `<b>${tx(user(id).name)}</b>`;
@@ -588,8 +595,8 @@ function view(u) {
   if (tab === 'Approve') {
     const p = S.tasks.filter(k => !k.ok), s = S.runs.filter(r => r.status === 'submitted'), gd = (S.goodDeeds || []).filter(g => g.status === 'pending');
     return sec('Suggested tasks') + (p.map(k => card(`<b>${tx(k.title)}</b> · ${tx('by')} ${tx(user(k.by).name)}${k.forUser ? ` · 🎯 ${tx('Send to')} <b>${tx(user(k.forUser).name)}</b>` : ''}<p>${tx(k.desc)}</p><label>${tx('Reward')}<select id="r${k.id}">${rewOpts(k.reward)}</select></label><label>${tx('Hours')}<input id="h${k.id}" type="number" min="1" value="${k.hours}"></label><button class="alt" data-a="okTask" data-v="${k.id}">${tx('Approve')}</button><button class="ghost" data-a="noTask" data-v="${k.id}">${tx('Reject')}</button>`)).join('') || empty('Nothing waiting.')) +
-      sec('Proof to check') + (s.map(r => card(`<div class="row"><b>${tx(user(r.uid).name)}: ${tx(r.title)}</b>${badge(r.rid)}</div><p>${esc(r.note)}</p>${r.img ? `<img class="proof" alt="${tx('Proof photo')}" src="${esc(r.img)}">` : ''}${media(r.media)}<br><button class="alt" data-a="okRun" data-v="${r.id}">${tx('Approve and share on wall')}</button><button class="gold" data-a="okPrivate" data-v="${r.id}">${tx('Approve, keep proof private')}</button><button class="ghost" data-a="noRun" data-v="${r.id}">${tx('Send back')}</button>`)).join('') || empty('Nothing waiting.')) +
-      sec('Good deeds to check') + (gd.map(g => card(`<b>❤️ ${tx(user(g.uid).name)}</b><p>${esc(g.story)}</p>${media(g.media)}<label>${tx('Points')}<input id="gdp${g.id}" type="number" min="0" max="500" value="10"></label><button class="alt" data-a="okDeed" data-v="${g.id}">${tx('Approve')}</button><button class="ghost" data-a="noDeed" data-v="${g.id}">${tx('Reject')}</button>`)).join('') || empty('Nothing waiting.'));
+      sec('Proof to check') + (s.map(r => card(`<div class="row"><b>${tx(user(r.uid).name)}: ${tx(r.title)}</b>${badge(r.rid)}</div><div class="status-pill ${r.wantShare === false ? 'declined' : 'done'}" style="margin-bottom:6px">${r.wantShare === false ? '🔒 ' + tx('Asked for Private') : '🌍 ' + tx('Asked for Public')}</div><p>${esc(r.note)}</p>${r.img ? `<img class="proof" alt="${tx('Proof photo')}" src="${esc(r.img)}">` : ''}${media(r.media)}<br><button class="alt" data-a="okRun" data-v="${r.id}">${tx('Approve and share on wall')}</button><button class="gold" data-a="okPrivate" data-v="${r.id}">${tx('Approve, keep proof private')}</button><button class="ghost" data-a="noRun" data-v="${r.id}">${tx('Send back')}</button>`)).join('') || empty('Nothing waiting.')) +
+      sec('Good deeds to check') + (gd.map(g => card(`<b>❤️ ${tx(user(g.uid).name)}</b> <span class="status-pill ${g.isPublic === false ? 'declined' : 'done'}">${g.isPublic === false ? '🔒 ' + tx('Private deed') : '🌍 ' + tx('Public (everyone can see)')}</span><p>${esc(g.story)}</p>${media(g.media)}<label>${tx('Points')}<input id="gdp${g.id}" type="number" min="0" max="500" value="10"></label><button class="alt" data-a="okDeed" data-v="${g.id}">${tx('Approve')}</button><button class="ghost" data-a="noDeed" data-v="${g.id}">${tx('Reject')}</button>`)).join('') || empty('Nothing waiting.'));
   }
   if (tab === 'Activities') {
     const subNav = `<div class="wide feed-filters">${[['checkin', '🤝 ' + tx('Check-in')], ['riddle', '🧩 ' + tx('Riddles')], ['deed', '❤️ ' + tx('Good deeds')], ['game', '🎮 ' + tx('Sleigh Dash')]].map(([v, label]) => `<button class="${actTab === v ? 'gold' : 'ghost'}" data-a="actTab" data-v="${v}">${label}</button>`).join('')}</div>`;
@@ -657,11 +664,12 @@ function view(u) {
       }).join('') || empty('No riddles yet.');
       return subNav + sendForm + items;
     }
-    const deedForm = card(`${H('Share a good deed')}<p class="muted">${tx('Share something good you did for someone on Christmas, with proof if possible.')}</p><textarea id="gdStory" maxlength="500" placeholder="${tx('What good thing did you do?')}"></textarea><label>${tx('Proof (optional photo or video)')}<input type="file" accept="image/*,video/*" multiple id="gdFile"></label><button class="alt" data-a="addDeed">${tx('Share deed')} ❤️</button>`, 'gold-top');
+    const deedForm = card(`${H('Share a good deed')}<p class="muted">${tx('Share something good you did for someone on Christmas, with proof if possible.')}</p><textarea id="gdStory" maxlength="500" placeholder="${tx('What good thing did you do?')}"></textarea><label>${tx('Proof (optional photo or video)')}<input type="file" accept="image/*,video/*" multiple id="gdFile"></label><label>${tx('Visibility')}<select id="gdVis"><option value="public">🌍 ${tx('Public (everyone can see)')}</option><option value="private">🔒 ${tx('Private (leaders only)')}</option></select></label><button class="alt" data-a="addDeed">${tx('Share deed')} ❤️</button>`, 'gold-top');
     const items = (S.goodDeeds || []).map(g => {
       const badgeSt = g.status === 'approved' ? `<span class="pill">❤️ ${au(g.pts)}</span>` : g.status === 'pending' ? `<span class="status-pill submitted">⏳ ${tx('Pending')}</span>` : `<span class="status-pill declined">✖️ ${tx('Rejected')}</span>`;
+      const privTag = g.isPublic === false ? `<span class="status-pill">🔒 ${tx('Private deed')}</span>` : '';
       const delBtn = u.role !== 'user' ? `<button class="ghost small" data-a="delDeed" data-v="${g.id}">✖</button>` : '';
-      return card(`<div class="row"><b>${tx(user(g.uid).name)}</b><span style="display:flex;align-items:center;gap:6px">${badgeSt}${delBtn}</span></div><p>${esc(g.story)}</p>${media(g.media)}`);
+      return card(`<div class="row"><b>${tx(user(g.uid).name)}</b><span style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">${privTag}${badgeSt}${delBtn}</span></div><p>${esc(g.story)}</p>${media(g.media)}`);
     }).join('') || empty('No good deeds yet.');
     return subNav + deedForm + items;
   }
@@ -758,7 +766,7 @@ async function attach(input) {
   const f = [...input.files], no = m => (toast(m), null);
   if (f.length > 3) return no('Choose up to 3 files');
   if (f.some(x => !/^(image|video)\//.test(x.type))) return no('Only photos and videos, please');
-  if (f.some(x => x.type.startsWith('video/') && x.size > 30e6)) return no('Each video must be under 30 MB');
+  if (f.some(x => x.type.startsWith('video/') && x.size > 50e6)) return no('Each video must be under 50 MB');
   if (f.length) toast('One moment...');
   const out = [];
   try {
@@ -935,7 +943,8 @@ const act = {
     const input = $('f' + v), n = $('n' + v).value.trim();
     if (!input.files.length && !n) { toast('Add a photo, a video or write what you did'); return }
     const m = await attach(input); if (!m) return;
-    if (!await rpc('submit_proof', { run: v, p_note: n, p_media: m })) { await removeFiles(m); return }
+    const p_share = ($('vis' + v)?.value || 'public') !== 'private';
+    if (!await rpc('submit_proof', { run: v, p_note: n, p_media: m, p_share })) { await removeFiles(m); return }
     toast('Sent! A leader will check it.'); return true
   },
   async okRun(v) {
@@ -1165,7 +1174,8 @@ const act = {
     if (!story) { toast('Write what good deed you did'); return }
     const m = input && input.files.length ? await attach(input) : [];
     if (!m) return;
-    if (!await rpc('add_good_deed', { p_story: story, p_media: m })) { await removeFiles(m); return }
+    const p_public = ($('gdVis')?.value || 'public') !== 'private';
+    if (!await rpc('add_good_deed', { p_story: story, p_media: m, p_public })) { await removeFiles(m); return }
     toast('Good deed sent for approval!'); return true
   },
   async okDeed(v) {
