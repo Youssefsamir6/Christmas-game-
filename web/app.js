@@ -561,6 +561,16 @@ function postCard(r, u) {
  </article>`;
 }
 
+function deedPostCard(g, u) {
+  const author = user(g.uid), init = esc((author.name || '?').slice(0, 1).toUpperCase());
+  const dt = g.at ? new Date(g.at).toLocaleDateString(S.lang === 'ar' ? 'ar-EG' : 'en-GB', { day: 'numeric', month: 'long' }) : '';
+  const privTag = g.isPublic === false ? `<div class="status-pill" style="margin-bottom:6px">🔒 ${tx('Private deed')}</div>` : '';
+  return `<article class="post">
+  <div class="post-top"><div class="post-avatar">${avHtml(author, init)}</div><div class="post-meta"><strong>${tx(author.name)}</strong><span>${dt || '❤️ ' + tx('Good deeds')}</span></div><span class="pill">❤️ ${au(g.pts)}</span></div>
+  <div class="post-body"><h3 class="post-title">❤️ ${tx('Good deeds')}</h3>${privTag}<p class="post-note">${esc(g.story)}</p>${g.media && g.media.length ? `<div class="post-media">${media(g.media)}</div>` : ''}</div>
+ </article>`;
+}
+
 function view(u) {
   const mine = S.runs.filter(r => r.uid === u.id), H = (k) => `<h3>${tx(k)}</h3>`, sec = k => `<h2>${tx(k)}</h2>`, empty = k => card(tx(k), 'wide');
   if (tab === 'Today') {
@@ -573,9 +583,11 @@ function view(u) {
     return card(`${H('My collection')}<div class="shelf">${done.map(r => { const rw = rew(r.rid); return `<span class="ornament-chip"><b>${rw.icon}</b>${au(rw.pts)}</span>` }).join('') || `<span class="muted">${tx('Finish a task to hang your first ornament.')}</span>`}</div>`, 'wide gold-top') + mine.slice().reverse().map(runCard).join('');
   }
   if (tab === 'Wall') {
-    const done = S.runs.filter(r => r.status === 'done' && (u.role !== 'user' || wall === 'all' || r.uid === u.id)).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
+    const done = S.runs.filter(r => r.status === 'done' && (u.role !== 'user' || wall === 'all' || r.uid === u.id)).map(r => ({ kind: 'run', at: r.doneAt || 0, item: r }));
+    const deeds = (S.goodDeeds || []).filter(g => g.status === 'approved' && (u.role !== 'user' || wall === 'all' || g.uid === u.id) && (g.isPublic !== false || g.uid === u.id || u.role !== 'user')).map(g => ({ kind: 'deed', at: g.at || 0, item: g }));
+    const feed = [...done, ...deeds].sort((a, b) => b.at - a.at);
     const filter = u.role === 'user' ? `<div class="feed-filters">${[['all', 'Everyone'], ['mine', 'Mine']].map(([v, k]) => `<button class="${wall === v ? 'gold' : 'ghost'}" data-a="wall" data-v="${v}">${tx(k)}</button>`).join('')}</div>` : '';
-    return `<div class="feed-wrap">${treeCard(false)}<div class="feed-head"><h2 style="margin:0">🔥 ${tx('FYP')}</h2>${filter}</div>${done.map(r => postCard(r, u)).join('') || card(tx('No completed tasks yet.'))}</div>`;
+    return `<div class="feed-wrap">${treeCard(false)}<div class="feed-head"><h2 style="margin:0">🔥 ${tx('FYP')}</h2>${filter}</div>${feed.map(x => x.kind === 'run' ? postCard(x.item, u) : deedPostCard(x.item, u)).join('') || card(tx('No completed tasks yet.'))}</div>`;
   }
   if (tab === 'Suggest') return card(`${H('Suggest a task')}<p class="muted">${tx('A leader or the creator must approve it first.')}</p>${taskForm(false)}`) + S.tasks.filter(k => k.by === u.id).map(k => card(`<b>${tx(k.title)}</b>${k.forUser ? ` · <span class="muted">${tx('For scout')}: <b>${tx(user(k.forUser).name)}</b></span>` : ''}<div class="muted">${k.ok ? '✅ ' + tx('Approved') : '⏳ ' + tx('Waiting for approval')}</div>`)).join('');
   if (tab === 'Gifts') {
