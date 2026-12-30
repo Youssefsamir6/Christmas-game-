@@ -3,7 +3,7 @@ const C = window.AUREL_CONFIG;
 const sb = window.supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY);
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
-let S = { me: null, users: [], tasks: [], runs: [], gifts: [], rewards: [], santa: {}, reactions: [], comments: [], messages: [], checkins: [], riddles: [], goodDeeds: [], chatReports: [], msgHistory: [], treeGoal: 50, announcement: '', lang: 'ar' };
+let S = { me: null, users: [], tasks: [], runs: [], gifts: [], rewards: [], santa: {}, reactions: [], comments: [], deedReactions: [], deedComments: [], messages: [], checkins: [], riddles: [], goodDeeds: [], chatReports: [], msgHistory: [], treeGoal: 50, announcement: '', lang: 'ar' };
 try { S.lang = localStorage.getItem('aurelLang') || 'ar' } catch (e) { }
 let tab = '', wall = 'all', chatMode = 'general', chatTo = null, actTab = 'checkin', menuOpen = false, editTaskId = null, taskFilter = 'all', santaStage = null, bellOpen = false, editMsgId = null, reportMsgId = null;
 let appVersion = null, updateReady = false;
@@ -563,11 +563,25 @@ function postCard(r, u) {
 
 function deedPostCard(g, u) {
   const author = user(g.uid), init = esc((author.name || '?').slice(0, 1).toUpperCase());
+  const reacts = (S.deedReactions || []).filter(x => x.deed === g.id);
+  const cmts = (S.deedComments || []).filter(c => c.deed === g.id);
+  const isOpen = openComments.has('d-' + g.id);
+  const canDel = c => c.uid === u.id || u.role !== 'user';
   const dt = g.at ? new Date(g.at).toLocaleDateString(S.lang === 'ar' ? 'ar-EG' : 'en-GB', { day: 'numeric', month: 'long' }) : '';
   const privTag = g.isPublic === false ? `<div class="status-pill" style="margin-bottom:6px">🔒 ${tx('Private deed')}</div>` : '';
+  const rBtns = EMOJIS.map(em => {
+    const cnt = reacts.filter(x => x.emoji === em).length;
+    const mineOn = reacts.some(x => x.emoji === em && x.uid === u.id);
+    return `<button class="react-btn ${mineOn ? 'on' : ''}" data-a="deedReact" data-v="${g.id}" data-e="${em}" aria-label="${em}">${em}${cnt ? `<span>${cnt}</span>` : ''}</button>`;
+  }).join('');
+  const cHtml = isOpen ? `<div class="comments-box">
+  ${cmts.map(c => `<div class="comment-item"><div><b>${tx(user(c.uid).name)}</b>${esc(c.body)}</div>${canDel(c) ? `<button class="comment-del" data-a="delDeedCmt" data-v="${c.id}" aria-label="${tx('Delete')}">✖</button>` : ''}</div>`).join('') || `<div class="muted" style="margin-bottom:6px">${tx('No comments yet. Be the first!')}</div>`}
+  <div class="comment-form"><input id="dc${g.id}" maxlength="300" placeholder="${tx('Write a comment...')}" data-cmt-deed="${g.id}"><button class="alt" data-a="addDeedCmt" data-v="${g.id}">${tx('Post')}</button></div>
+ </div>`: '';
   return `<article class="post">
   <div class="post-top"><div class="post-avatar">${avHtml(author, init)}</div><div class="post-meta"><strong>${tx(author.name)}</strong><span>${dt || '❤️ ' + tx('Good deeds')}</span></div><span class="pill">❤️ ${au(g.pts)}</span></div>
   <div class="post-body"><h3 class="post-title">❤️ ${tx('Good deeds')}</h3>${privTag}<p class="post-note">${esc(g.story)}</p>${g.media && g.media.length ? `<div class="post-media">${media(g.media)}</div>` : ''}</div>
+  <div class="post-actions"><div class="react-row">${rBtns}<button class="comment-toggle" data-a="togDeedCmt" data-v="${g.id}">💬 ${cmts.length || ''} ${tx('Comments')}</button></div>${cHtml}</div>
  </article>`;
 }
 
@@ -949,6 +963,13 @@ const act = {
     if (!await rpc('add_comment', { run: v, p_body: body })) return; openComments.add(v); toast('Comment added!'); return true
   },
   delCmt: v => rpc('delete_comment', { p_id: v }),
+  async deedReact(v, el) { const em = el && el.dataset.e; if (!em) return; return rpc('toggle_deed_reaction', { p_deed: v, p_emoji: em }) },
+  togDeedCmt(v) { const k = 'd-' + v; if (openComments.has(k)) openComments.delete(k); else openComments.add(k); render(); const inp = $('dc' + v); if (inp) inp.focus() },
+  async addDeedCmt(v) {
+    const inp = $('dc' + v), body = (inp ? inp.value : '').trim(); if (!body) { toast('Write a comment first'); return }
+    if (!await rpc('add_deed_comment', { p_deed: v, p_body: body })) return; openComments.add('d-' + v); toast('Comment added!'); return true
+  },
+  delDeedCmt: v => rpc('delete_deed_comment', { p_id: v }),
   accept: v => rpc('answer_task', { run: v, yes: true }),
   decline: v => rpc('answer_task', { run: v, yes: false }),
   async submit(v) {
@@ -1266,7 +1287,7 @@ const act = {
 let busy = false;
 async function run(a, v, el) { if (!act[a] || busy) return; busy = true; try { if (await act[a](v, el)) await refresh() } catch (e) { console.error(e); toast('No connection. Try again.') } finally { busy = false } }
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b) run(b.dataset.a, b.dataset.v, b) });
-document.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.target.id === 'lp' || e.target.id === 'lu')) run('login'); else if (e.key === 'Enter' && e.target.dataset.cmtRun) run('addCmt', e.target.dataset.cmtRun); else if (e.key === 'Enter' && e.target.id === 'msgIn') run('sendMsg') });
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.target.id === 'lp' || e.target.id === 'lu')) run('login'); else if (e.key === 'Enter' && e.target.dataset.cmtRun) run('addCmt', e.target.dataset.cmtRun); else if (e.key === 'Enter' && e.target.dataset.cmtDeed) run('addDeedCmt', e.target.dataset.cmtDeed); else if (e.key === 'Enter' && e.target.id === 'msgIn') run('sendMsg') });
 setInterval(() => { if (!document.hidden && S.me && tab === 'Chat' && !busy && !document.querySelector('input:focus,textarea:focus,select:focus')) refresh() }, 8000);
 let lastExpiry = 0;
 setInterval(() => { document.querySelectorAll('[data-due]').forEach(e => { e.textContent = left(+e.dataset.due); if (+e.dataset.due < Date.now() && +e.dataset.due > lastExpiry) { lastExpiry = +e.dataset.due; refresh() } }); document.querySelectorAll('[data-bar]').forEach(e => { const due = +e.dataset.bar, tot = Math.max(1, (+e.dataset.hours || 24) * 3600000); e.style.width = Math.max(0, Math.min(100, Math.round(((due - Date.now()) / tot) * 100))) + '%' }) }, 1000);

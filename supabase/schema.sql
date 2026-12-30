@@ -20,6 +20,10 @@ create table reactions(run_id uuid not null references runs on delete cascade, u
   emoji text not null check (emoji in ('🎄','❤️','🔥','👏','⭐','😂')), created timestamptz not null default now(), primary key(run_id,uid,emoji));
 create table comments(id uuid primary key default gen_random_uuid(), run_id uuid not null references runs on delete cascade, uid uuid not null references profiles on delete cascade,
   body text not null check (length(trim(body)) between 1 and 300), created timestamptz not null default now());
+create table deed_reactions(deed_id uuid not null references good_deeds on delete cascade, uid uuid not null references profiles on delete cascade,
+  emoji text not null check (emoji in ('🎄','❤️','🔥','👏','⭐','😂')), created timestamptz not null default now(), primary key(deed_id,uid,emoji));
+create table deed_comments(id uuid primary key default gen_random_uuid(), deed_id uuid not null references good_deeds on delete cascade, uid uuid not null references profiles on delete cascade,
+  body text not null check (length(trim(body)) between 1 and 300), created timestamptz not null default now());
 create table messages(id uuid primary key default gen_random_uuid(), from_id uuid not null references profiles on delete cascade,
   to_id uuid references profiles on delete cascade, body text not null check (length(trim(body)) between 1 and 500),
   edited_at timestamptz, created timestamptz not null default now());
@@ -48,6 +52,7 @@ create table settings(key text primary key, val text not null default '');
 alter table profiles enable row level security; alter table rewards enable row level security; alter table tasks enable row level security;
 alter table runs enable row level security; alter table gifts enable row level security; alter table push_subs enable row level security;
 alter table reactions enable row level security; alter table comments enable row level security; alter table messages enable row level security;
+alter table deed_reactions enable row level security; alter table deed_comments enable row level security;
 alter table checkins enable row level security; alter table riddles enable row level security; alter table good_deeds enable row level security;
 alter table settings enable row level security; alter table message_history enable row level security; alter table chat_reports enable row level security;
 
@@ -110,6 +115,10 @@ begin
            from reactions x where exists(select 1 from runs r where r.id=x.run_id and r.status='done')),
    'comments',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'run',run_id,'uid',uid,'body',body,'at',(extract(epoch from created)*1000)::bigint) order by created),'[]')
            from comments c where exists(select 1 from runs r where r.id=c.run_id and r.status='done')),
+   'deedReactions',(select coalesce(jsonb_agg(jsonb_build_object('deed',deed_id,'uid',uid,'emoji',emoji)),'[]')
+           from deed_reactions x where exists(select 1 from good_deeds gd where gd.id=x.deed_id and gd.status='approved' and (gd.is_public or gd.uid=me.id or staff))),
+   'deedComments',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'deed',deed_id,'uid',uid,'body',body,'at',(extract(epoch from created)*1000)::bigint) order by created),'[]')
+           from deed_comments c where exists(select 1 from good_deeds gd where gd.id=c.deed_id and gd.status='approved' and (gd.is_public or gd.uid=me.id or staff))),
    'messages',(select coalesce(jsonb_agg(m order by (m->>'at')::bigint),'[]') from (
            select jsonb_build_object('id',id,'from',from_id,'to',to_id,'body',body,'at',(extract(epoch from created)*1000)::bigint,'editedAt',(extract(epoch from edited_at)*1000)::bigint) as m
            from messages where to_id is null or from_id=me.id or to_id=me.id order by created desc limit 200) sub),
@@ -534,6 +543,33 @@ begin
   update profiles set game_best=greatest(game_best,s) where id=auth.uid();
 end $$;
 
+create function toggle_deed_reaction(p_deed uuid, p_emoji text) returns void language plpgsql security definer set search_path=public as $$
+begin
+  perform need('user','admin','creator');
+  if not exists(select 1 from good_deeds where id=p_deed and status='approved' and (is_public or uid=auth.uid() or my_role() in ('admin','creator'))) then raise exception 'Not allowed'; end if;
+  if p_emoji not in ('🎄','❤️','🔥','👏','⭐','😂') then raise exception 'Not allowed'; end if;
+  if exists(select 1 from deed_reactions where deed_id=p_deed and uid=auth.uid() and emoji=p_emoji) then
+    delete from deed_reactions where deed_id=p_deed and uid=auth.uid() and emoji=p_emoji;
+  else
+    insert into deed_reactions(deed_id,uid,emoji) values(p_deed,auth.uid(),p_emoji);
+  end if;
+end $$;
+
+create function add_deed_comment(p_deed uuid, p_body text) returns void language plpgsql security definer set search_path=public as $$
+declare txt text := left(trim(coalesce(p_body,'')),300);
+begin
+  perform need('user','admin','creator');
+  if txt='' then raise exception 'Write a comment first'; end if;
+  if not exists(select 1 from good_deeds where id=p_deed and status='approved' and (is_public or uid=auth.uid() or my_role() in ('admin','creator'))) then raise exception 'Not allowed'; end if;
+  insert into deed_comments(deed_id,uid,body) values(p_deed,auth.uid(),txt);
+end $$;
+
+create function delete_deed_comment(p_id uuid) returns void language plpgsql security definer set search_path=public as $$
+begin
+  perform need('user','admin','creator');
+  delete from deed_comments where id=p_id and (uid=auth.uid() or my_role() in ('admin','creator'));
+end $$;
+
 -- Lock down: signed-in users call the app functions; only the server key runs the daily job.
 revoke execute on all functions in schema public from public, anon, authenticated;
 grant execute on function get_state(), answer_task(uuid,boolean), submit_proof(uuid,text,jsonb,boolean), review_run(uuid,text), add_task(text,text,text,int,uuid,boolean),
@@ -542,7 +578,8 @@ grant execute on function get_state(), answer_task(uuid,boolean), submit_proof(u
   edit_message(uuid,text), report_message(uuid,text), resolve_report(uuid), delete_report(uuid),
   add_or_claim_checkin(text), add_checkin_name(text), claim_checkin(uuid), complete_checkin(uuid,text), release_checkin(uuid), delete_checkin(uuid),
   send_riddle(uuid,text,int), answer_riddle(uuid,text), judge_riddle(uuid,boolean), delete_riddle(uuid),
-  add_good_deed(text,jsonb,boolean), review_good_deed(uuid,boolean,int), set_balance(uuid,int), set_setting(text,text), delete_good_deed(uuid), save_game_score(int) to authenticated;
+  add_good_deed(text,jsonb,boolean), review_good_deed(uuid,boolean,int), set_balance(uuid,int), set_setting(text,text), delete_good_deed(uuid), save_game_score(int),
+  toggle_deed_reaction(uuid,text), add_deed_comment(uuid,text), delete_deed_comment(uuid) to authenticated;
 grant execute on function assign_daily() to service_role;
 
 -- Private file storage.
